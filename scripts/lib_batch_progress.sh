@@ -31,11 +31,14 @@ BP_LAST_PCT=-1
 BP_LAST_LABEL=""
 BP_LAST_UI_WALL=0
 BP_CANCELLED=0
+BP_CAN_CANCEL=0
 BP_CANCEL_POLL_SEC=1
+BP_FAILED=0
 
 # What runs now, for the clean-up when the script is ended.
 BP_FFMPEG_PID=""
 BP_TMP_FILE=""
+BP_ERR_FILE=""
 
 # ffmpeg errors of this run; file and folder appear only when something fails.
 BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
@@ -140,17 +143,17 @@ _bp_show_cancel_button() {
   _bp_qdbus org.kde.kdialog.ProgressDialog.showCancelButton true
 }
 
-# True once Cancel was pressed; remembered in BP_CANCELLED, the dialog may be gone later.
+_bp_was_cancelled() {
+  "$BP_QDBUS" "$BP_DBUS_SERVICE" "$BP_DBUS_PATH" org.kde.kdialog.ProgressDialog.wasCancelled 2>/dev/null
+}
+
+# True once Cancel was pressed; remembered in BP_CANCELLED. kdialog ends with that press, so
+# a dialog that answered before and no longer does was cancelled, too.
 _bp_is_cancelled() {
   if ((BP_CANCELLED)); then
     return 0
   fi
-  if [[ -z "$BP_DBUS_SERVICE" ]]; then
-    return 1
-  fi
-
-  if [[ "$("$BP_QDBUS" "$BP_DBUS_SERVICE" "$BP_DBUS_PATH" \
-    org.kde.kdialog.ProgressDialog.wasCancelled 2>/dev/null)" != true ]]; then
+  if ((!BP_CAN_CANCEL)) || [[ "$(_bp_was_cancelled)" == false ]]; then
     return 1
   fi
   BP_CANCELLED=1
@@ -298,6 +301,9 @@ batch_progress_start() {
   # Keep dialog open across files; close explicitly at the end.
   _bp_set_auto_close false
   _bp_show_cancel_button
+  if [[ "$(_bp_was_cancelled)" == false ]]; then
+    BP_CAN_CANCEL=1
+  fi
   BP_WALL_START=$(date +%s)
   BP_LAST_LABEL="$initial"
 }
@@ -356,22 +362,20 @@ _bp_kill_ffmpeg() {
 # The script is ended early, e.g. at logout: leave nothing behind.
 _bp_clean_up() {
   _bp_kill_ffmpeg
-  if [[ -n "$BP_TMP_FILE" ]]; then
-    rm -f "$BP_TMP_FILE"
-  fi
+  rm -f "$BP_TMP_FILE" "$BP_ERR_FILE"
   batch_progress_close
 }
 
 # Run ffmpeg (or compatible) with -progress pipe:1 and feed ticks into the dialog.
 # Returns ffmpeg's exit status; logs its errors when it fails. Cancel ends ffmpeg.
 ffmpeg_with_batch_progress() {
-  local err_file progress_fd line="" status ec=0
+  local progress_fd line="" status ec=0
   BP_LOG_HINT=""
-  err_file=$(mktemp)
+  BP_ERR_FILE=$(mktemp)
 
   # -progress before other options so it is always honored as a global flag.
   # Errors only, so the log stays short.
-  exec {progress_fd}< <(exec "$@" -v error -nostats -progress pipe:1 2>"$err_file")
+  exec {progress_fd}< <(exec "$@" -v error -nostats -progress pipe:1 2>"$BP_ERR_FILE")
   BP_FFMPEG_PID=$!
 
   while true; do
@@ -401,14 +405,14 @@ ffmpeg_with_batch_progress() {
   BP_FFMPEG_PID=""
 
   if ((BP_CANCELLED)); then
-    rm -f "$err_file"
+    rm -f "$BP_ERR_FILE"
     return 1
   fi
 
-  if ((ec != 0)) && _bp_log_failure "$err_file" "$ec"; then
+  if ((ec != 0)) && _bp_log_failure "$BP_ERR_FILE" "$ec"; then
     BP_LOG_HINT="$(say " — log:" " — Protokoll:") $BP_LOG_FILE"
   fi
-  rm -f "$err_file"
+  rm -f "$BP_ERR_FILE"
 
   return "$ec"
 }
@@ -442,6 +446,7 @@ _bp_convert() {
 
   # Not named after the input: that name can be too long already.
   if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
+    BP_FAILED=$((BP_FAILED + 1))
     _bp_notify "$(say "Conversion failed: $base (cannot write to its folder)" \
       "Umwandlung gescheitert: $base (Ordner nicht beschreibbar)")"
     return 0
@@ -455,6 +460,7 @@ _bp_convert() {
     if ((BP_CANCELLED)); then
       return 0
     fi
+    BP_FAILED=$((BP_FAILED + 1))
     _bp_notify "$(say "Conversion failed: $base (FFmpeg error, original was NOT touched)" \
       "Umwandlung gescheitert: $base (Fehler in FFmpeg, Original unverändert)")$(batch_log_hint)"
     return 0
@@ -462,6 +468,7 @@ _bp_convert() {
 
   if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
     rm -f "$tmp"
+    BP_FAILED=$((BP_FAILED + 1))
     _bp_notify "$(say "Conversion failed: $base (result unusable or not storable, original was NOT touched)" \
       "Umwandlung gescheitert: $base (Ergebnis unbrauchbar oder nicht speicherbar, Original unverändert)")"
     return 0
@@ -498,7 +505,7 @@ run_batch() {
   local action="$3"
   shift 3
 
-  local queue=() input
+  local queue=() input done_count
   for input in "$@"; do
     [[ -f "$input" ]] || continue
 
@@ -525,8 +532,9 @@ run_batch() {
       _bp_convert "$input"
     fi
     if ((BP_CANCELLED)); then
-      _bp_notify "$(say "Cancelled ($BP_INDEX of $BP_COUNT files done, the others were NOT touched)" \
-        "Abgebrochen ($BP_INDEX von $BP_COUNT Dateien fertig, die übrigen unverändert)")"
+      done_count=$((BP_INDEX - BP_FAILED))
+      _bp_notify "$(say "Cancelled ($done_count of $BP_COUNT files done, the others were NOT touched)" \
+        "Abgebrochen ($done_count von $BP_COUNT Dateien fertig, die übrigen unverändert)")"
       break
     fi
     batch_progress_advance

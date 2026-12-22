@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Stand-in for qdbus6: logs the call. The Cancel button counts as pressed once a call that
-# matches QDBUS_CANCEL_ON is in the log.
+# Stand-in for qdbus6: logs the call. Cancel counts as pressed once a call that matches
+# QDBUS_CANCEL_ON is in the log. The real kdialog ends then, and with it its service.
 printf 'qdbus %s\n' "$*" >>"$STUB_LOG"
+if [[ -n "${QDBUS_CANCEL_ON:-}" ]] && grep -q "$QDBUS_CANCEL_ON" "$STUB_LOG"; then
+  echo "Service 'org.kde.kdialog-1' does not exist." >&2
+  exit 1
+fi
 if [[ "$*" == *.wasCancelled ]]; then
-  if [[ -n "${QDBUS_CANCEL_ON:-}" ]] && grep -q "$QDBUS_CANCEL_ON" "$STUB_LOG"; then
-    echo true
-  else
-    echo false
-  fi
+  echo false
 fi
