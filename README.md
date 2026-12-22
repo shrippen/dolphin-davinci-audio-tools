@@ -115,7 +115,7 @@ After installation, simply right-click on video or audio files in Dolphin and se
 - **Audio to AAC (new file)**: Any non-AAC audio → AAC, creates new file
   - Video → `.mp4`/`.mov`; audio-only → `.m4a`
 
-All audio tracks are converted. `.flac` and `.wav` hold only one track, so an audio-only file with several is skipped.
+All audio tracks are converted. `.flac` and `.wav` hold only one track, so an audio-only file with several is skipped. A track FFmpeg cannot read (e.g. spatial audio of an iPhone) is left out of a new FLAC file; replacing FLAC and WAV skip such a file.
 
 #### Davinci Resolve Video Conversions
 - **Convert to DNxHD/DNxHR (replace)**: Any resolution → appropriate intra-frame codec, replaces original file

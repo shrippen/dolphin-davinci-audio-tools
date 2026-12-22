@@ -44,6 +44,39 @@ for script in audio2aac_replace audio2aac_mkv; do
   check "$script, sound only: tracks" 2 "$(count_streams "$MEDIA/two.m4a" a)"
 done
 
+# An iPhone recording with spatial sound: AAC, and a track ffmpeg cannot read (apac).
+make_iphone() {
+  rm -rf "${MEDIA:?}"/*
+  : >"$STUB_LOG"
+  make_media phone.mp4 "${PICTURE[@]}" "${TRACKS[@]}" -map 0 -map 1 -map 2 -c:v libx264 -c:a aac
+  perl -0777 -pi -e 's/(mp4a.*?)mp4a/$1apac/s' "$MEDIA/phone.mp4"
+  mv "$MEDIA/phone.mp4" "$MEDIA/phone.mov"
+}
+
+# Replacing would lose that track: the original stays, and the user is told.
+for script in audio2flac_replace audio2wav_replace; do
+  make_iphone
+  before=$(cksum <"$MEDIA/phone.mov")
+
+  run_script "$script" "$MEDIA/phone.mov"
+
+  check "$script, unreadable track: original" "phone.mov $before" "$(media_files) $(cksum <"$MEDIA/phone.mov")"
+  check "$script, unreadable track: told" 1 "$(grep -c 'Skipped: phone.mov (1 audio track' "$STUB_LOG")"
+done
+
+# A new file takes what can be read.
+make_iphone
+run_script audio2flac_mkv "$MEDIA/phone.mov"
+check "audio2flac_mkv, unreadable track: codecs" "flac" "$(probe "$MEDIA/phone.mkv" stream=codec_name a)"
+check "audio2flac_mkv, unreadable track: told" 1 "$(grep -c 'Created: phone.mkv.*1 audio track' "$STUB_LOG")"
+
+# .ts cannot hold PCM; ffmpeg writes a data stream instead and reports success.
+rm -rf "${MEDIA:?}"/*
+make_media tv.ts "${PICTURE[@]}" -f lavfi -i "sine=d=1" -c:v libx264 -c:a aac
+run_script audio2wav_replace "$MEDIA/tv.ts"
+check "audio2wav_replace tv.ts: sound still there" 1 "$(count_streams "$MEDIA/tv.ts" a | sed 's/^2$/1/')"
+check "audio2wav_replace tv.ts: files" "tv.ts" "$(media_files)"
+
 # ffprobe names the one track of a .ts twice.
 rm -rf "${MEDIA:?}"/*
 make_media one.ts -f lavfi -i "sine=d=1" -c:a aac
