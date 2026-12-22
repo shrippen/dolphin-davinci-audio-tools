@@ -46,25 +46,34 @@ accept() {
     return 1
   fi
 
-  # .wav holds one track; the others would be lost.
-  if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
-    SKIP_REASON="$tracks audio tracks, .wav holds only one"
-    return 1
-  fi
-
   set_audio_maps "$1"
   if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
     SKIP_REASON="FFmpeg cannot read its sound"
     return 1
   fi
   if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost — use “Audio to FLAC (new file)” instead"
+    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost"
+    if [[ "$KIND" == container ]]; then
+      SKIP_REASON+=" — use “Audio to FLAC (new file)” instead"
+    fi
     return 1
   fi
 }
 
 plan() {
-  local base="${1##*/}"
+  local base="${1##*/}" tracks
+  tracks=$(count_audio_tracks "$1")
+  DELIVERY=replace
+
+  # Several tracks become channels of the one track a .wav holds.
+  if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
+    set_polywav_args "$1"
+    DELIVERY=merge
+    TARGET_NAME="${base%.*}.wav"
+    NOTE=" ($tracks tracks as $(count_audio_channels "$1") channels)"
+    FFMPEG_ARGS=("${POLYWAV_ARGS[@]}" "${WAV_ARGS[@]}")
+    return 0
+  fi
 
   if [[ "$KIND" == file ]]; then
     TARGET_NAME="${base%.*}.wav"
@@ -80,6 +89,6 @@ plan() {
   )
 }
 
-deliver() { deliver_result replace "$@"; }
+deliver() { deliver_result "$DELIVERY" "$@"; }
 
 run_batch "Audio→WAV" "$DIALOG_TITLE" "WAV" "$@"
