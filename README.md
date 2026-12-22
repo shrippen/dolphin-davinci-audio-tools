@@ -111,7 +111,7 @@ After installation, simply right-click on video or audio files in Dolphin and se
   - Skips audio-only files (use “Audio to WAV (.wav)” instead)
 - **Audio to WAV (.wav, delete original file)**: Any audio-only file → standalone `.wav`, replaces original
 - **Audio to AAC (replace original)**: Any non-AAC audio → AAC (192kb/s, 48kHz), replaces original
-  - Video → same container (`.mp4`/`.mov`); audio-only → `.m4a`
+  - Video → same container, or `.mkv` where it cannot hold AAC (e.g. `.webm`); audio-only → `.m4a`
 - **Audio to AAC (new file)**: Any non-AAC audio → AAC, creates new file
   - Video → `.mp4`/`.mov`; audio-only → `.m4a`
 
@@ -130,7 +130,7 @@ The tool automatically selects the best container format for optimal compatibili
 
 - **FLAC Conversions**: Video → `.mkv`; audio-only → `.flac`
 - **DNxHD/DNxHR Conversions**: Creates .mov files for professional standards (required by DNx codecs)
-- **AAC Conversions**: Video → `.mp4`/`.mov`; audio-only → `.m4a`
+- **AAC Conversions**: Video → same container (replace) or `.mp4`/`.mov` (new file); audio-only → `.m4a`
 - **WAV Conversions**: Audio-only → `.wav`; video proxies → PCM in original container
 
 **File Extension Changes**:
@@ -172,7 +172,7 @@ All conversions include:
 ### Container Formats
 - **.mov**: Professional container for DNxHD/HR (recommended for Davinci Resolve)
 - **.mkv**: Open container for audio conversions
-- **.mp4**: Standard container for AAC conversions
+- **.mp4**: Standard container for new AAC files
 
 ## Supported File Types
 
@@ -182,7 +182,7 @@ All conversions include:
 
 ### Output Formats
 - **Video**: .mov (DNxHD/HR), .mkv (FLAC in video)
-- **Audio**: .flac, .wav, .m4a (AAC), .mp4/.mov (AAC in video)
+- **Audio**: .flac, .wav, .m4a (AAC), the original container or .mkv/.mp4/.mov (AAC in video)
 
 ## Examples
 
