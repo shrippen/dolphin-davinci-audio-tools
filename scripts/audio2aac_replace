@@ -70,16 +70,18 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
       NEW_BASENAME="$BASENAME"
     fi
   else
-    video_codec=$(detect_video_codec "$INPUT")
-    if [[ "$video_codec" == "dnxhd" ]]; then
-      container_ext="mov"
-      NEW_BASENAME="$BASENAME"
-      TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mov")"
-    else
-      container_ext="mp4"
-      NEW_BASENAME="$BASENAME"
-      TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mp4")"
-    fi
+    # Same container as before, unless it cannot hold AAC (.webm, .wmv ...): then .mkv.
+    case "${EXT,,}" in
+      mkv | mp4 | m4v | mov | avi | flv | 3gp | ts | mts | m2ts)
+        container_ext="$EXT"
+        NEW_BASENAME="$BASENAME"
+        ;;
+      *)
+        container_ext="mkv"
+        NEW_BASENAME="${NAME}.mkv"
+        ;;
+    esac
+    TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${container_ext}")"
     ffmpeg_args=(
       -y -i "$INPUT"
       -map 0 -map -0:d
