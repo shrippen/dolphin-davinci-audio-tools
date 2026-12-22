@@ -43,7 +43,6 @@ for INPUT in "${QUEUE[@]}"; do
   DIR="$(dirname "$INPUT")"
   BASENAME="$(basename "$INPUT")"
   NAME="${BASENAME%.*}"
-  EXT="${BASENAME##*.}"
   NEW_BASENAME="${NAME}.wav"
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.wav")"
 
@@ -65,13 +64,10 @@ for INPUT in "${QUEUE[@]}"; do
     continue
   fi
 
-  if [[ "$EXT" == "wav" ]]; then
-    mv "$INPUT" "${INPUT}.bak"
-    mv "$TMP_OUTPUT" "$INPUT"
-    rm -f "${INPUT}.bak"
+  NEW_BASENAME=$(replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME")
+  if [[ "$BASENAME" == "$NEW_BASENAME" ]]; then
     $NOTIFY "Audio→WAV" "Replaced: $BASENAME"
   else
-    replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME"
     $NOTIFY "Audio→WAV" "Replaced: $BASENAME → $NEW_BASENAME"
   fi
 

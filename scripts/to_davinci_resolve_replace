@@ -78,6 +78,11 @@ for INPUT in "$@"; do
     continue
   fi
 
+  if has_mkv_extras "$INPUT"; then
+    $NOTIFY "Davinci Resolve" "Skipped: $BASENAME (.mov cannot hold its attachments or subtitle styles — use “Convert to DNxHD/DNxHR (.mov)” to keep the original)"
+    continue
+  fi
+
   resolution=$(detect_video_resolution "$INPUT")
   WIDTH=$(echo "$resolution" | cut -d',' -f1)
   HEIGHT=$(echo "$resolution" | cut -d',' -f2)
@@ -119,7 +124,6 @@ trap 'batch_progress_close' EXIT
 for INPUT in "${QUEUE[@]}"; do
   DIR="$(dirname "$INPUT")"
   BASENAME="$(basename "$INPUT")"
-  EXT="${BASENAME##*.}"
   NAME="${BASENAME%.*}"
   WIDTH="${QUEUE_META_WIDTH[$INPUT]}"
   HEIGHT="${QUEUE_META_HEIGHT[$INPUT]}"
@@ -164,16 +168,10 @@ for INPUT in "${QUEUE[@]}"; do
   fi
 
   if [[ -f "$TMP_OUTPUT" ]]; then
-    if [[ "$EXT" != "mov" ]]; then
-      NEW_BASENAME="${NAME}.mov"
-      mv "$INPUT" "${INPUT}.bak"
-      mv "$TMP_OUTPUT" "$DIR/$NEW_BASENAME"
-      rm -f "${INPUT}.bak"
+    NEW_BASENAME=$(replace_original_with "$INPUT" "$TMP_OUTPUT" "${NAME}.mov")
+    if [[ "$BASENAME" != "$NEW_BASENAME" ]]; then
       $NOTIFY "Davinci Resolve" "Replaced: $BASENAME → $NEW_BASENAME ($CODEC_NAME, ${WIDTH}x${HEIGHT})"
     else
-      mv "$INPUT" "${INPUT}.bak"
-      mv "$TMP_OUTPUT" "$INPUT"
-      rm -f "${INPUT}.bak"
       $NOTIFY "Davinci Resolve" "Replaced: $BASENAME → $CODEC_NAME (${WIDTH}x${HEIGHT})"
     fi
   else

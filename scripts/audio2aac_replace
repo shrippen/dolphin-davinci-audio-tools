@@ -70,24 +70,35 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
       NEW_BASENAME="$BASENAME"
     fi
   else
-    video_codec=$(detect_video_codec "$INPUT")
-    if [[ "$video_codec" == "dnxhd" ]]; then
-      container_ext="mov"
-      NEW_BASENAME="$BASENAME"
-      TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mov")"
-    else
-      container_ext="mp4"
-      NEW_BASENAME="$BASENAME"
-      TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mp4")"
-    fi
-    set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
+    # Same container as before, unless it cannot hold AAC (.webm, .wmv ...): then .mkv.
+    muxer_args=()
+    case "${EXT,,}" in
+      mkv | mp4 | mov | avi | flv | ts | mts | m2ts)
+        container_ext="$EXT"
+        NEW_BASENAME="$BASENAME"
+        ;;
+      m4v | 3gp)
+        # MP4 by another name; the muxer ffmpeg picks for it refuses HEVC.
+        container_ext="$EXT"
+        NEW_BASENAME="$BASENAME"
+        muxer_args=(-f mp4)
+        ;;
+      *)
+        container_ext="mkv"
+        NEW_BASENAME="${NAME}.mkv"
+        ;;
+    esac
+    TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${container_ext}")"
+    set_subtitle_args "$INPUT" "$container_ext"
+    # genpts: packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
     ffmpeg_args=(
-      -y -i "$INPUT"
+      -y -fflags +genpts -i "$INPUT"
       -map 0 -map -0:d
       -c:v copy
       -c:a aac -b:a 192k -ar 48000
       "${SUBTITLE_ARGS[@]}"
       -map_metadata 0
+      "${muxer_args[@]}"
       "$TMP_OUTPUT"
     )
   fi
@@ -100,13 +111,10 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
   fi
 
   if [[ -f "$TMP_OUTPUT" ]]; then
+    NEW_BASENAME=$(replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME")
     if [[ "$BASENAME" == "$NEW_BASENAME" ]]; then
-      mv "$INPUT" "${INPUT}.bak"
-      mv "$TMP_OUTPUT" "$INPUT"
-      rm -f "${INPUT}.bak"
       $NOTIFY "Audio→AAC" "Replaced: $BASENAME ($container_ext)"
     else
-      replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME"
       $NOTIFY "Audio→AAC" "Replaced: $BASENAME → $NEW_BASENAME"
     fi
   else

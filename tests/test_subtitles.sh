@@ -23,10 +23,11 @@ make_media font.mkv -i "$MEDIA/two.mkv" -map 0 -c copy \
   -attach "$SANDBOX/font.ttf" -metadata:s:t mimetype=font/ttf
 mv "$MEDIA"/* "$SANDBOX/"
 
-# cues FILE TRACK: time and text of a subtitle track as srt, without style tags.
+# cues FILE TRACK: time and text of a subtitle track as srt, without style tags. Tenths of a
+# second: in .mkv ffmpeg moves all streams by the 21 ms AAC starts early.
 cues() {
   ffmpeg -nostdin -v error -i "$1" -map "0:s:$2" -f srt - 2>/dev/null |
-    tr -d '\r' | sed 's/<[^>]*>//g' | grep -vE '^[0-9]*$' | paste -sd' '
+    tr -d '\r' | sed 's/<[^>]*>//g; s/\(,[0-9]\)[0-9][0-9]/\1/g' | grep -vE '^[0-9]*$' | paste -sd' '
 }
 
 # expect SCRIPT TEMPLATE SOURCE RESULT [CODECS]: CODECS of the subtitle tracks in RESULT.
@@ -70,6 +71,18 @@ expect audio2aac_mkv two.mkv a.mkv a.mp4
 # an attached font, as styled ass subtitles bring it: mov and mp4 cannot hold it, mkv can
 expect to_davinci_resolve_mov font.mkv a.mkv a.mov "mov_text mov_text"
 expect audio2aac_mkv font.mkv a.mkv a.mp4 "mov_text mov_text"
+
+# Replacing would lose the font and the style of ass for good: skipped, the original stays.
+for source in two.mkv font.mkv; do
+  rm -rf "${MEDIA:?}"/*
+  : >"$STUB_LOG"
+  cp "$SANDBOX/$source" "$MEDIA/a.mkv"
+  run_script to_davinci_resolve_replace "$MEDIA/a.mkv"
+  check "to_davinci_resolve_replace $source: files" "a.mkv" "$(media_files)"
+  check "to_davinci_resolve_replace $source: told" 1 "$(grep -c 'Skipped: a.mkv' "$STUB_LOG")"
+  : >"$STUB_LOG"
+done
+expect audio2aac_replace font.mkv a.mkv a.mkv "subrip ass"
 
 # same container: kept as they are
 expect audio2wav_replace movtext.mp4 a.mp4 a.mp4 mov_text
