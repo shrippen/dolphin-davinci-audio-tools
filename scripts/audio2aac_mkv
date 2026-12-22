@@ -80,6 +80,8 @@ for INPUT in "${QUEUE[@]}"; do
     continue
   fi
 
+  copy_file_mode "$INPUT" "$TMP_OUTPUT"
+
   if [[ -f "$TMP_OUTPUT" ]]; then
     FINAL="$DIR/$output_filename"
     mv "$TMP_OUTPUT" "$FINAL"

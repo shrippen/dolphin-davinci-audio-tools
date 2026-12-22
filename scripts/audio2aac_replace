@@ -98,6 +98,8 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
     continue
   fi
 
+  copy_file_mode "$INPUT" "$TMP_OUTPUT"
+
   if [[ -f "$TMP_OUTPUT" ]]; then
     if [[ "$BASENAME" == "$NEW_BASENAME" ]]; then
       mv "$INPUT" "${INPUT}.bak"

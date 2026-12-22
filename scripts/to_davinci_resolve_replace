@@ -8,6 +8,8 @@ KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
 NOTIFY="${NOTIFY:-/usr/bin/notify-send}"
 # shellcheck source=lib_batch_progress.sh
 source "$SCRIPT_DIR/lib_batch_progress.sh"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
 
 is_valid_file() {
     local input_file="$1"
@@ -159,6 +161,8 @@ for INPUT in "${QUEUE[@]}"; do
     batch_progress_advance
     continue
   fi
+
+  copy_file_mode "$INPUT" "$TMP_OUTPUT"
 
   if [[ -f "$TMP_OUTPUT" ]]; then
     if [[ "$EXT" != "mov" ]]; then
