@@ -66,6 +66,49 @@ has_all_tracks() {
     [[ $(count_audio_tracks "$1") -eq $(count_audio_tracks "$2") ]]
 }
 
+count_audio_channels() {
+    ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
+        | sed 's/,*$//' | sort -u | awk -F, 'NF { sum += $2 } END { print sum + 0 }'
+}
+
+has_all_channels() {
+    [[ $(count_audio_channels "$1") -eq $(count_audio_channels "$2") ]]
+}
+
+# discrete_channels COUNT: a filter that takes the names off the channels, so that none is
+# reordered or read as surround, e.g. 2 -> pan=2C|c0=c0|c1=c1
+discrete_channels() {
+    local filter="pan=${1}C" channel
+    for ((channel = 0; channel < $1; channel++)); do
+        filter+="|c$channel=c$channel"
+    done
+    echo "$filter"
+}
+
+# set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
+# after channel, which is how a recorder and Resolve keep several tracks in a .wav.
+#   track 1 (mono) ──────┐
+#                        ├─ channels 1 | 2 | 3
+#   track 2 (stereo) ────┘
+# Short tracks get silence at the end: the merge stops with the shortest one.
+set_polywav_args() {
+    local filter="" labels="" count=0 total=0 channels length
+
+    while read -r channels; do
+        filter+="[0:a:$count]aresample=48000:async=1:first_pts=0,$(discrete_channels "$channels"),apad[t$count];"
+        labels+="[t$count]"
+        count=$((count + 1))
+        total=$((total + channels))
+    done < <(ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
+        | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2)
+
+    length=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
+    filter+="${labels}amerge=inputs=$count,$(discrete_channels "$total")[poly]"
+
+    # RF64 only above 4 GB, which many channels reach within hours.
+    POLYWAV_ARGS=(-filter_complex "$filter" -map "[poly]" -t "$length" -rf64 auto)
+}
+
 has_aac_audio() {
     local input_file="$1"
     local audio_streams

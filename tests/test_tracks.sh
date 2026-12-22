@@ -21,8 +21,8 @@ for script in audio2flac_replace audio2flac_mkv audio2wav_replace; do
   check "$script: titles" "Mic Game" "$(probe "$result" stream_tags=title a)"
 done
 
-# .flac and .wav hold one track: such a file is left alone, and the user is told.
-for script in audio2flac_replace audio2flac_mkv audio2wav; do
+# .flac holds one track: such a file is left alone, and the user is told.
+for script in audio2flac_replace audio2flac_mkv; do
   rm -rf "${MEDIA:?}"/*
   : >"$STUB_LOG"
   make_media two.m4a "${TRACKS[@]}" -map 0 -map 1 -c:a aac
@@ -33,6 +33,32 @@ for script in audio2flac_replace audio2flac_mkv audio2wav; do
   check "$script, sound only: tracks" 2 "$(count_streams "$MEDIA/two.m4a" a)"
   check "$script, sound only: told" 1 "$(grep -c 'notify.*Skipped: two.m4a (2 audio tracks' "$STUB_LOG")"
 done
+
+# zero_crossings FILE CHANNEL: about twice the frequency of the tone in the first second.
+zero_crossings() {
+  ffmpeg -nostdin -v error -i "$1" -t 1 \
+    -af "pan=mono|c0=c$2,astats=metadata=1,ametadata=print:key=lavfi.astats.1.Zero_crossings:file=-" -f null - \
+    | awk -F= '/=/ { count = $2 } END { print int(count / 200 + 0.5) * 100 }'
+}
+
+# .wav holds several tracks as channels (polywav): in order, as long as the longest.
+rm -rf "${MEDIA:?}"/*
+: >"$STUB_LOG"
+make_media rec.mka -f lavfi -i "sine=500:d=1.2" -f lavfi -i "aevalsrc=sin(6283*t)|sin(12566*t):d=2" -map 0 -map 1 -c:a flac
+run_script audio2wav "$MEDIA/rec.mka"
+check "audio2wav, two tracks: files" "rec.wav" "$(media_files)"
+check "audio2wav, two tracks: channels, length" "3,2.000000" "$(probe "$MEDIA/rec.wav" stream=channels,duration a)"
+check "audio2wav, two tracks: no surround" "unknown" "$(probe "$MEDIA/rec.wav" stream=channel_layout a)"
+check "audio2wav, two tracks: order" "500 1000 2000" \
+  "$(zero_crossings "$MEDIA/rec.wav" 0) $(zero_crossings "$MEDIA/rec.wav" 1) $(zero_crossings "$MEDIA/rec.wav" 2)"
+check "audio2wav, two tracks: told" 1 "$(grep -c 'rec.wav (2 tracks as 3 channels)' "$STUB_LOG")"
+
+# A track that cannot be read would be missing: nothing is replaced.
+rm -rf "${MEDIA:?}"/*
+make_media phone.m4a "${TRACKS[@]}" -map 0 -map 1 -c:a aac
+perl -0777 -pi -e 's/(esds.*?)mp4a(.*?)esds/$1apac$2none/s' "$MEDIA/phone.m4a"
+run_script audio2wav "$MEDIA/phone.m4a"
+check "audio2wav, unreadable track: files" "phone.m4a" "$(media_files)"
 
 # .m4a holds several tracks.
 for script in audio2aac_replace audio2aac_mkv; do
