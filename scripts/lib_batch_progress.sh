@@ -31,6 +31,15 @@ BP_WALL_START=0
 BP_LAST_PCT=-1
 BP_LAST_LABEL=""
 BP_LAST_UI_WALL=0
+BP_CANCELLED=0
+BP_CAN_CANCEL=0
+BP_CANCEL_POLL_SEC=1
+BP_NOT_DONE=0
+
+# What runs now, for the clean-up when the script is ended.
+BP_FFMPEG_PID=""
+BP_TMP_FILE=""
+BP_ERR_FILE=""
 
 # ffmpeg errors of this run; file and folder appear only when something fails.
 BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
@@ -119,6 +128,26 @@ _bp_set_label() {
 _bp_set_auto_close() {
   _bp_qdbus org.freedesktop.DBus.Properties.Set \
     org.kde.kdialog.ProgressDialog autoClose "$1"
+}
+
+_bp_show_cancel_button() {
+  _bp_qdbus org.kde.kdialog.ProgressDialog.showCancelButton true
+}
+
+_bp_was_cancelled() {
+  "$BP_QDBUS" "$BP_DBUS_SERVICE" "$BP_DBUS_PATH" org.kde.kdialog.ProgressDialog.wasCancelled 2>/dev/null
+}
+
+# True once Cancel was pressed; remembered in BP_CANCELLED. kdialog ends with that press, so
+# a dialog that answered before and no longer does was cancelled, too.
+_bp_is_cancelled() {
+  if ((BP_CANCELLED)); then
+    return 0
+  fi
+  if ((!BP_CAN_CANCEL)) || [[ "$(_bp_was_cancelled)" == false ]]; then
+    return 1
+  fi
+  BP_CANCELLED=1
 }
 
 _bp_close_dialog() {
@@ -260,6 +289,10 @@ batch_progress_start() {
   _bp_set_value 0
   # Keep dialog open across files; close explicitly at the end.
   _bp_set_auto_close false
+  _bp_show_cancel_button
+  if [[ "$(_bp_was_cancelled)" == false ]]; then
+    BP_CAN_CANCEL=1
+  fi
   BP_WALL_START=$(date +%s)
   BP_LAST_LABEL="$initial"
 }
@@ -308,37 +341,67 @@ batch_log_hint() {
   printf '%s' "$BP_LOG_HINT"
 }
 
+# KILL: the file is thrown away, ffmpeg need not finish it.
+_bp_kill_ffmpeg() {
+  if [[ -n "$BP_FFMPEG_PID" ]]; then
+    kill -KILL "$BP_FFMPEG_PID" 2>/dev/null || true
+  fi
+}
+
+# The script is ended early, e.g. at logout: leave nothing behind.
+_bp_clean_up() {
+  _bp_kill_ffmpeg
+  rm -f "$BP_TMP_FILE" "$BP_ERR_FILE"
+  batch_progress_close
+}
+
 # Run ffmpeg (or compatible) with -progress pipe:1 and feed ticks into the dialog.
-# Returns ffmpeg's exit status; logs its errors when it fails.
+# Returns ffmpeg's exit status; logs its errors when it fails. Cancel ends ffmpeg.
 ffmpeg_with_batch_progress() {
-  local exit_file err_file out_ms out_sec
-  exit_file=$(mktemp)
-  err_file=$(mktemp)
-
-  # Use a subshell so PIPESTATUS is captured next to the pipeline.
-  # Progress callbacks only talk to D-Bus; they do not need parent locals.
-  (
-    # -progress before other options so it is always honored as a global flag.
-    # Errors only, so the log stays short.
-    "$@" -v error -nostats -progress pipe:1 2>"$err_file" | while IFS= read -r line || [[ -n "$line" ]]; do
-      if [[ "$line" =~ out_time_ms=([0-9]+) ]]; then
-        out_ms=${BASH_REMATCH[1]}
-        out_sec=$((out_ms / 1000000))
-        batch_progress_tick "$out_sec"
-      fi
-    done
-    echo "${PIPESTATUS[0]}" >"$exit_file"
-  )
-
-  local ec
-  ec=$(cat "$exit_file" 2>/dev/null || echo 1)
-  rm -f "$exit_file"
-
+  local progress_fd line="" status ec=0
   BP_LOG_HINT=""
-  if [[ "$ec" -ne 0 ]] && _bp_log_failure "$err_file" "$ec"; then
+  BP_ERR_FILE=$(mktemp)
+
+  # -progress before other options so it is always honored as a global flag.
+  # Errors only, so the log stays short.
+  exec {progress_fd}< <(exec "$@" -v error -nostats -progress pipe:1 2>"$BP_ERR_FILE")
+  BP_FFMPEG_PID=$!
+
+  while true; do
+    status=0
+    IFS= read -r -t "$BP_CANCEL_POLL_SEC" -u "$progress_fd" line || status=$?
+
+    # Above 128: no line in time, ffmpeg is busy, e.g. moving the index of an .mp4.
+    if ((status > 0 && status <= 128)); then
+      break
+    fi
+    # Of the lines ffmpeg writes twice a second, only this one matters.
+    if ((status == 0)) && [[ "$line" != out_time_ms=* ]]; then
+      continue
+    fi
+
+    if _bp_is_cancelled; then
+      _bp_kill_ffmpeg
+      break
+    fi
+    if [[ "$line" =~ ^out_time_ms=([0-9]+)$ ]]; then
+      batch_progress_tick "$((BASH_REMATCH[1] / 1000000))"
+    fi
+  done
+
+  exec {progress_fd}<&-
+  wait "$BP_FFMPEG_PID" 2>/dev/null || ec=$?
+  BP_FFMPEG_PID=""
+
+  if ((BP_CANCELLED)); then
+    rm -f "$BP_ERR_FILE"
+    return 1
+  fi
+
+  if ((ec != 0)) && _bp_log_failure "$BP_ERR_FILE" "$ec"; then
     BP_LOG_HINT=" — log: $BP_LOG_FILE"
   fi
-  rm -f "$err_file"
+  rm -f "$BP_ERR_FILE"
 
   return "$ec"
 }
@@ -368,6 +431,7 @@ _bp_convert() {
   FFMPEG_ARGS=()
   NOTE=""
   if ! plan "$input"; then
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Skipped: $base ($SKIP_REASON)"
     return 0
   fi
@@ -375,23 +439,32 @@ _bp_convert() {
 
   # Not named after the input: that name can be too long already.
   if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (cannot write to its folder)"
     return 0
   fi
 
+  BP_TMP_FILE="$tmp"
+
   if ! ffmpeg_with_batch_progress "$FFMPEG" -y "${INPUT_ARGS[@]}" -i "$input" \
     "${FFMPEG_ARGS[@]}" -map_metadata 0 "$tmp"; then
     rm -f "$tmp"
+    if ((BP_CANCELLED)); then
+      return 0
+    fi
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (FFmpeg error, original was NOT touched)$(batch_log_hint)"
     return 0
   fi
 
   if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
     rm -f "$tmp"
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (result unusable or not storable, original was NOT touched)"
     return 0
   fi
 
+  BP_TMP_FILE=""
   _bp_report "$input" "$name"
 }
 
@@ -441,10 +514,16 @@ run_batch() {
   fi
 
   batch_progress_start "$title" "$action" "${queue[@]}"
-  trap 'batch_progress_close' EXIT
+  trap '_bp_clean_up' EXIT
 
   for input in "${queue[@]}"; do
-    _bp_convert "$input"
+    if ! _bp_is_cancelled; then
+      _bp_convert "$input"
+    fi
+    if ((BP_CANCELLED)); then
+      _bp_notify "Cancelled ($((BP_INDEX - BP_NOT_DONE)) of $BP_COUNT files done, the others were NOT touched)"
+      break
+    fi
     batch_progress_advance
   done
 
