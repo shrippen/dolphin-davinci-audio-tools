@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the tests: syntax of all scripts, then every tests/test_*.sh. Needs only bash and ffmpeg.
-#   tests/run.sh [NAME...]   e.g. tests/run.sh tracks   (default: all)
+#   tests/run.sh [NAME...]   e.g. tests/run.sh basics   (default: all)
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 status=0
