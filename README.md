@@ -15,7 +15,7 @@ Dolphin Davinci Audio Tools provides right-click context menu options in KDE Dol
 ### Key Features
 
 - **Audio Conversions**: Convert audio to FLAC, WAV, or AAC — any input codec FFmpeg supports
-- **Davinci Resolve Codecs**: DNxHD (≤1080p) and DNxHR SQ (>1080p) with smart resolution detection
+- **Davinci Resolve Codecs**: DNxHD (1920×1080) and DNxHR SQ (every other size) with smart resolution detection
 - **Container Support**: Professional .mov containers for DNx codecs
 - **Progress Tracking**: Single batch dialog with pending files and duration-based ETA
 - **Batch Processing**: Convert multiple files simultaneously
@@ -125,7 +125,7 @@ All audio tracks are converted. A `.wav` gets several tracks as channels of one 
 - **Convert to DNxHD/DNxHR (.mov)**: Any resolution → appropriate intra-frame codec, creates new .mov file, preserves original
 - Skips audio-only files (requires a video stream)
 
-*Note: The "to_davinci_resolve" scripts automatically convert to DNxHD (≤1080p) or DNxHR SQ (>1080p) based on video resolution.*
+*Note: The "to_davinci_resolve" scripts automatically convert to DNxHD (1920×1080) or DNxHR SQ (any other size) based on video resolution.*
 
 ### Smart Container Selection
 
@@ -147,8 +147,9 @@ The tool automatically selects the best container format for optimal compatibili
 
 The tool automatically detects video resolution and selects the optimal codec:
 
-- **DNxHD**: Used for content with ≤1080p total pixels (1920×1080 or 1080×1920)
-- **DNxHR SQ**: Used for content with >1080p total pixels (4K and above, any orientation)
+- **DNxHD**: Used where the converted picture is exactly 1920×1080
+- **DNxHR SQ**: Used for every other size (portrait, 720p, 4K, odd sizes); phone rotation is taken into account
+- **Too small**: Videos below 256×120 (DNxHR minimum) are skipped
 
 **Mixed Resolution Support**: Select multiple files with different resolutions (HD + 4K) and convert them all at once - each file automatically gets the appropriate codec for its resolution.
 
@@ -169,8 +170,8 @@ All conversions include:
 - **Sample Rate**: All conversions use 48kHz for professional video compatibility
 
 ### Video Codecs
-- **DNxHD**: Intra-frame codec for ≤1080p content (industry standard)
-- **DNxHR SQ**: Scalable codec for >1080p content (4K, 8K, etc.)
+- **DNxHD**: Intra-frame codec for 1920×1080 content (industry standard)
+- **DNxHR SQ**: Scalable codec for any other size (720p, portrait, 4K, 8K, etc.)
 - **Compression**: Intra-frame for frame-by-frame editing precision
 - **Color Space**: YUV 4:2:2 for professional color grading
 
