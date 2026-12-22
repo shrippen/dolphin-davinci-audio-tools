@@ -7,15 +7,16 @@ How this repository is meant to be built. Where the code differs today is listed
 
 Right-click entries for the file manager Dolphin: they convert the selected video and audio
 files with ffmpeg into formats DaVinci Resolve on Linux can read (FLAC or WAV sound,
-DNxHD/DNxHR video), and Resolve's sound back into AAC; FLAC, AAC and DNx either as a new
-file or in place of the original, WAV always in place.
+DNxHD/DNxHR video), and back: Resolve's sound into AAC, its exports into MP4 for an upload.
+FLAC, AAC and DNx either as a new file or in place of the original, WAV always in place,
+MP4 always as a new file.
 
 ## Building blocks
 
 | Path | Its one task |
 |---|---|
 | `servicemenus/` | The menu: one entry per thing the user can choose, each starts one format's script with the selected files. |
-| `scripts/<format>` | One format each (FLAC, WAV, AAC, DNx): which files it takes, the ffmpeg options, the name of the result. Where the menu offers a choice, its entry tells the script which. |
+| `scripts/<format>` | One format each (FLAC, WAV, AAC, DNx, MP4): which files it takes, the ffmpeg options, the name of the result. Where the menu offers a choice, its entry tells the script which. |
 | `scripts/lib_media_helpers.sh` | What every conversion needs to know about a file: is it readable, what streams it has, a free file name, putting a result in place of the original. |
 | `scripts/lib_batch_progress.sh` | The run of a batch: queues the files, opens the progress dialog, runs ffmpeg under it, shows the remaining time, reports a failure, cleans up. |
 | `scripts/release-notes.sh` | Release notes from `CHANGELOG.md`; a copy Kante syncs under exactly this path. Not installed. |

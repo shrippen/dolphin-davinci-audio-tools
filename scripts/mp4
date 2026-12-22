@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Converts video, e.g. an export of Resolve (DNx, PCM), to H.264 and AAC in .mp4 for an upload
+# or to send it. Always a new file.
+#   mp4 FILE...
+set -e
+IFS=$'\n\t'
+
+FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
+# shellcheck source=lib_batch_progress.sh
+source "$SCRIPT_DIR/lib_batch_progress.sh"
+
+# CRF 18: no visible loss. 4:2:0 is the only kind of H.264 every player and browser reads; it
+# needs even sides, so an odd one loses its last line.
+VIDEO_ARGS=(-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p)
+EVEN_SIDES="crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
+# RGB has to be converted: to BT.709, which players expect, and named in the file.
+RGB_FILTER="scale=out_color_matrix=bt709:out_range=tv"
+RGB_ARGS=(-colorspace bt709 -color_range tv)
+AUDIO_ARGS=(-c:a aac -b:a 320k -ar 48000)
+
+accept() {
+  if ! is_valid_file "$1"; then
+    SKIP_REASON="file is corrupted or unreadable"
+    return 1
+  fi
+
+  if ! has_video_streams "$1"; then
+    SKIP_REASON="no video streams — MP4 conversion requires video"
+    return 1
+  fi
+
+  set_audio_maps "$1"
+  if [[ ${#AUDIO_MAPS[@]} -eq 0 && "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    SKIP_REASON="FFmpeg cannot read its sound"
+    return 1
+  fi
+}
+
+plan() {
+  local base="${1##*/}"
+  local filter="$EVEN_SIDES" colour_args
+
+  set_audio_maps "$1"
+  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    NOTE=" — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read"
+  fi
+
+  TARGET_NAME="${base%.*}.mp4"
+  set_subtitle_args "$1" mp4
+
+  colour_args=()
+  if is_rgb "$1"; then
+    filter+=",$RGB_FILTER"
+    colour_args=("${RGB_ARGS[@]}")
+  fi
+
+  # faststart: the index lies in front, so a browser can play while it loads.
+  FFMPEG_ARGS=(
+    -map 0:v:0 "${AUDIO_MAPS[@]}" -map "0:s?"
+    "${VIDEO_ARGS[@]}" -vf "$filter" "${colour_args[@]}" -r "$(video_frame_rate "$1")"
+    "${AUDIO_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
+    -movflags +faststart
+  )
+}
+
+deliver() { deliver_result new "$@"; }
+
+run_batch "Video→MP4" "Video → MP4 (new file)" "H.264" "$@"
