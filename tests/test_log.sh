@@ -12,10 +12,12 @@ LOG_DIR="$STATE/$APP"
 export TMPDIR="$SANDBOX/tmp"
 mkdir "$TMPDIR"
 
-# An ffmpeg that logs its arguments, complains and fails.
+# An ffmpeg that logs its arguments, complains and fails; only a conversion (-progress), so
+# that a script can still look at the file.
 BROKEN="$SANDBOX/broken-ffmpeg"
 cat >"$BROKEN" <<'STUB'
 #!/usr/bin/env bash
+[[ " $* " == *" -progress "* ]] || exec ffmpeg "$@"
 printf 'ffmpeg %s\n' "$*" >>"$STUB_LOG"
 echo "stub: cannot convert" >&2
 exit 1
