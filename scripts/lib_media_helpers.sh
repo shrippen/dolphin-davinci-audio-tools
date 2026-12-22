@@ -70,9 +70,10 @@ VARIABLE_FRAME_RATE=30
 # picture_times FILE: the time of each picture in seconds, in order. Reads the whole file, but
 # decodes nothing. Where recordings were joined the time starts again; it goes on here. Nothing
 # where many pictures have no time (.avi with B-frames, raw video).
+# LC_ALL=C: on a German desktop mawk, the awk of Ubuntu, reads 0.5 as 0.
 picture_times() {
     ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
-        | awk '
+        | LC_ALL=C awk '
         !/^[-0-9]/ { missing++; next }
         $1 + offset < last - 2 { offset = last - $1 + 0.04 }
         { times[++count] = $1 + offset }
@@ -81,7 +82,7 @@ picture_times() {
             if (missing > 0.05 * NR) { exit }
             for (i = 1; i <= count; i++) { printf "%.6f\n", times[i] }
         }' \
-        | sort -n
+        | LC_ALL=C sort -n
 }
 
 # For awk, on the times of the pictures in time[1..NR].
@@ -145,8 +146,8 @@ video_frame_rate() {
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
 
-    picture_times "$input_file" | awk -v real="$real" -v average="$average" -v usual="$USUAL_FRAME_RATES" \
-        -v least="$VARIABLE_FRAME_RATE" "$RATE_FUNCTIONS"'
+    picture_times "$input_file" | LC_ALL=C awk -v real="$real" -v average="$average" \
+        -v usual="$USUAL_FRAME_RATES" -v least="$VARIABLE_FRAME_RATE" "$RATE_FUNCTIONS"'
     { time[NR] = $1 }
     END {
         r = value(real)

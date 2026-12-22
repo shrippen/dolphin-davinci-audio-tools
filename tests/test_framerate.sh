@@ -150,4 +150,16 @@ done
 make_media 50.m2v -f lavfi -i "$SMALL:r=50:d=4" -pix_fmt yuv420p -c:v mpeg2video -bf 2
 check "raw MPEG-2: rate" "50/1" "$(video_frame_rate "$MEDIA/50.m2v")"
 
+# A German desktop writes 0,5: mawk, the awk of Ubuntu, then stops reading at the point.
+mkdir "$SANDBOX/locale"
+localedef -i de_DE -f UTF-8 "$SANDBOX/locale/de_DE.UTF-8"
+export LOCPATH="$SANDBOX/locale"
+export LC_ALL=de_DE.UTF-8
+check "German locale is set" "," "$(locale decimal_point)"
+for rate in 24 30000/1001 60; do
+  make_media german.mp4 -f lavfi -i "$SMALL:r=$rate:d=4" -pix_fmt yuv420p -c:v libx264
+  check "$rate on a German desktop: rate" "${rate%/1001}" \
+    "$(video_frame_rate "$MEDIA/german.mp4" | sed 's|/1001$||; s|/1$||')"
+done
+
 finish
