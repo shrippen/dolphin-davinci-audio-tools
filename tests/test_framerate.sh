@@ -14,6 +14,12 @@ intervals() {
     -of default=nw=1:nk=1 "$1" | sort -u | grep -c .
 }
 
+# pictures FILE: how many different pictures; a doubled DNx picture has the same bytes.
+pictures() {
+  ffmpeg -nostdin -v error -i "$1" -map 0:v:0 -c copy -f framemd5 - \
+    | grep -v '^#' | awk '{ print $NF }' | sort -u | grep -c .
+}
+
 # convert SCRIPT SOURCE FFMPEG_ARGS...: an empty media folder, one source, converted.
 convert() {
   local script="$1" source="$2"
@@ -48,8 +54,13 @@ for script in to_davinci_resolve_replace to_davinci_resolve_mov; do
   got="$(probe "$MEDIA/a.mov" format=duration)"
   check "$script vfr: duration ($want -> $got)" 1 \
     "$(awk -v a="$want" -v b="$got" 'BEGIN { print (a - b <= 0.1 && b - a <= 0.1) }')"
-  check "$script vfr: a usual rate" "24000/1001" "$(video "$MEDIA/a.mov" avg_frame_rate)"
+  check "$script vfr: the fast rate" "30/1" "$(video "$MEDIA/a.mov" avg_frame_rate)"
+  check "$script vfr: every picture kept" "$(pictures "$MEDIA/source.mp4")" "$(pictures "$MEDIA/a.mov")"
   check "$script vfr: constant rate" 1 "$(intervals "$MEDIA/a.mov")"
+
+  # Interlaced: ffprobe may name the rate of the half pictures, 50, for 25 pictures.
+  convert "$script" "a.mkv" -f lavfi -i "testsrc2=s=1920x1080:r=25:d=1" -x264-params tff=1 -flags +ildct+ilme
+  check "$script interlaced: rate" "25/1" "$(video "$MEDIA/a.mov" r_frame_rate)"
 done
 
 finish
