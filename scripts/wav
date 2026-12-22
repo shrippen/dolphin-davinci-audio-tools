@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib_batch_progress.sh"
 
 case "${1:-}" in
   file) DIALOG_TITLE="Audio → WAV (.wav)" ;;
-  container) DIALOG_TITLE="Audio → WAV (keep container)" ;;
+  container) DIALOG_TITLE="$(say "Audio → WAV (keep container)" "Audio → WAV (Container bleibt)")" ;;
   *) echo "Usage: wav file|container FILE..." >&2; exit 2 ;;
 esac
 KIND="$1"
@@ -26,60 +26,67 @@ accept() {
   local tracks channels
 
   if ! is_valid_file "$1"; then
-    SKIP_REASON="file is corrupted or unreadable"
+    SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
     return 1
   fi
 
   tracks=$(count_audio_tracks "$1")
   if [[ "$tracks" -eq 0 ]]; then
-    SKIP_REASON="no audio streams found"
+    SKIP_REASON="$(say "no audio streams found" "keine Tonspur gefunden")"
     return 1
   fi
 
   if [[ "$KIND" == file ]] && has_video_streams "$1"; then
-    SKIP_REASON="video file — use “Audio to WAV (keep container)” instead"
+    SKIP_REASON="$(say "video file — use “Audio to WAV (keep container)” instead" \
+      "Videodatei — stattdessen „Audio zu WAV (Container bleibt)“")"
     return 1
   fi
 
   if [[ "$KIND" == container ]] && ! has_video_streams "$1"; then
-    SKIP_REASON="audio-only — use “Audio to WAV (.wav)” instead"
+    SKIP_REASON="$(say "audio-only — use “Audio to WAV (.wav)” instead" \
+      "nur Ton — stattdessen „Audio zu WAV (.wav)“")"
     return 1
   fi
 
   channels=$(count_audio_channels "$1")
   if [[ "$KIND" == file && "$tracks" -gt 1 && "$channels" -gt "$MAX_POLYWAV_CHANNELS" ]]; then
-    SKIP_REASON="$channels channels, at most $MAX_POLYWAV_CHANNELS fit into one .wav"
+    SKIP_REASON="$(say "$channels channels, at most $MAX_POLYWAV_CHANNELS fit into one .wav" \
+      "$channels Kanäle, höchstens $MAX_POLYWAV_CHANNELS passen in eine .wav")"
     return 1
   fi
 
   set_audio_maps "$1"
   if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
-    SKIP_REASON="FFmpeg cannot read its sound"
+    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
     return 1
   fi
   if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost"
+    SKIP_REASON="$(say "$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost" \
+      "$UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann, gingen verloren")"
     if [[ "$KIND" == container ]]; then
-      SKIP_REASON+=" — use “Audio to FLAC (new file)” instead"
+      SKIP_REASON+="$(say " — use “Audio to FLAC (new file)” instead" \
+        " — stattdessen „Audio zu FLAC (neue Datei)“")"
     fi
     return 1
   fi
 }
 
 plan() {
-  local base="${1##*/}" tracks
+  local base="${1##*/}" tracks channels
   tracks=$(count_audio_tracks "$1")
   DELIVERY=replace
 
   # Several tracks become channels of the one track a .wav holds.
   if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
     if ! set_polywav_args "$1"; then
-      SKIP_REASON="its sound changes rate or channels in the middle, the original was NOT touched"
+      SKIP_REASON="$(say "its sound changes rate or channels in the middle, the original was NOT touched" \
+        "Abtastrate oder Kanäle wechseln mittendrin, Original unverändert")"
       return 1
     fi
     DELIVERY=merge
     TARGET_NAME="${base%.*}.wav"
-    NOTE=" ($tracks tracks as $(count_audio_channels "$1") channels)"
+    channels=$(count_audio_channels "$1")
+    NOTE="$(say " ($tracks tracks as $channels channels)" " ($tracks Spuren als $channels Kanäle)")"
     FFMPEG_ARGS=("${POLYWAV_ARGS[@]}" "${WAV_ARGS[@]}")
     return 0
   fi

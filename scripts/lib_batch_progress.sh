@@ -46,6 +46,16 @@ BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
 BP_LOG_FILE="$BP_LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$.log"
 BP_LOG_HINT=""
 
+# say ENGLISH GERMAN: the one that fits the language of the desktop. LANGUAGE is the list KDE
+# sets, e.g. "de:en"; its first entry counts.
+say() {
+  if [[ "${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}" == de* ]]; then
+    echo "$2"
+  else
+    echo "$1"
+  fi
+}
+
 media_duration_sec() {
   local input_file="$1"
   local dur hours minutes seconds
@@ -162,7 +172,7 @@ _bp_pending_list() {
     names+=("${BP_NAMES[$i]}")
   done
   if ((${#names[@]} == 0)); then
-    echo "(none)"
+    say "(none)" "(keine)"
     return
   fi
   if ((${#names[@]} > max_show)); then
@@ -170,7 +180,7 @@ _bp_pending_list() {
     local rest=$((${#names[@]} - max_show))
     local joined
     joined=$(printf '%s, ' "${shown[@]}")
-    printf '%s… (+%d more)' "${joined%, }" "$rest"
+    echo "${joined%, }… $(say "(+$rest more)" "(+$rest weitere)")"
   else
     local joined
     joined=$(printf '%s, ' "${names[@]}")
@@ -197,7 +207,9 @@ _bp_build_label() {
     eta_text="0s"
   fi
 
-  printf 'File %d of %d: %s → %s\nPending: %s\nETA ~ %s' \
+  # shellcheck disable=SC2059 # both formats are ours
+  printf "$(say 'File %d of %d: %s → %s\nPending: %s\nETA ~ %s' \
+    'Datei %d von %d: %s → %s\nAusstehend: %s\nRestzeit ~ %s')" \
     "$((BP_INDEX + 1))" "$BP_COUNT" "$current" "$BP_ACTION" "$pending" "$eta_text"
 }
 
@@ -311,7 +323,7 @@ batch_progress_advance() {
     _bp_update_ui 0 1
   else
     _bp_set_value 100
-    _bp_set_label "Done."
+    _bp_set_label "$(say "Done." "Fertig.")"
     BP_LAST_PCT=100
   fi
 }
@@ -399,7 +411,7 @@ ffmpeg_with_batch_progress() {
   fi
 
   if ((ec != 0)) && _bp_log_failure "$BP_ERR_FILE" "$ec"; then
-    BP_LOG_HINT=" — log: $BP_LOG_FILE"
+    BP_LOG_HINT="$(say " — log:" " — Protokoll:") $BP_LOG_FILE"
   fi
   rm -f "$BP_ERR_FILE"
 
@@ -432,7 +444,7 @@ _bp_convert() {
   NOTE=""
   if ! plan "$input"; then
     BP_NOT_DONE=$((BP_NOT_DONE + 1))
-    _bp_notify "Skipped: $base ($SKIP_REASON)"
+    _bp_notify "$(say "Skipped: $base ($SKIP_REASON)" "Übersprungen: $base ($SKIP_REASON)")"
     return 0
   fi
   batch_progress_tick 0 1
@@ -440,7 +452,8 @@ _bp_convert() {
   # Not named after the input: that name can be too long already.
   if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
     BP_NOT_DONE=$((BP_NOT_DONE + 1))
-    _bp_notify "Conversion failed: $base (cannot write to its folder)"
+    _bp_notify "$(say "Conversion failed: $base (cannot write to its folder)" \
+      "Umwandlung gescheitert: $base (Ordner nicht beschreibbar)")"
     return 0
   fi
 
@@ -453,14 +466,16 @@ _bp_convert() {
       return 0
     fi
     BP_NOT_DONE=$((BP_NOT_DONE + 1))
-    _bp_notify "Conversion failed: $base (FFmpeg error, original was NOT touched)$(batch_log_hint)"
+    _bp_notify "$(say "Conversion failed: $base (FFmpeg error, original was NOT touched)" \
+      "Umwandlung gescheitert: $base (Fehler in FFmpeg, Original unverändert)")$(batch_log_hint)"
     return 0
   fi
 
   if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
     rm -f "$tmp"
     BP_NOT_DONE=$((BP_NOT_DONE + 1))
-    _bp_notify "Conversion failed: $base (result unusable or not storable, original was NOT touched)"
+    _bp_notify "$(say "Conversion failed: $base (result unusable or not storable, original was NOT touched)" \
+      "Umwandlung gescheitert: $base (Ergebnis unbrauchbar oder nicht speicherbar, Original unverändert)")"
     return 0
   fi
 
@@ -472,16 +487,17 @@ _bp_convert() {
 _bp_report() {
   local base="${1##*/}"
   local name="$2"
-  local text="Replaced: $base → $name"
+  local text
+  text="$(say "Replaced: $base → $name" "Ersetzt: $base → $name")"
 
   if [[ "$name" == "$base" ]]; then
-    text="Replaced: $base"
+    text="$(say "Replaced: $base" "Ersetzt: $base")"
   elif [[ -e "$1" ]]; then
-    text="Created: $name"
+    text="$(say "Created: $name" "Erstellt: $name")"
   fi
 
   if [[ "$name" != "$TARGET_NAME" && "$name" != "$base" ]]; then
-    text+=" (renamed to avoid overwrite)"
+    text+="$(say " (renamed to avoid overwrite)" " (umbenannt, der Name war vergeben)")"
   fi
   _bp_notify "$text$NOTE"
 }
@@ -494,7 +510,7 @@ run_batch() {
   local action="$3"
   shift 3
 
-  local queue=() input
+  local queue=() input done_count
   for input in "$@"; do
     [[ -f "$input" ]] || continue
 
@@ -502,7 +518,7 @@ run_batch() {
     if ! accept "$input"; then
       # No reason: the user has just declined it.
       if [[ -n "$SKIP_REASON" ]]; then
-        _bp_notify "Skipped: ${input##*/} ($SKIP_REASON)"
+        _bp_notify "$(say "Skipped: ${input##*/} ($SKIP_REASON)" "Übersprungen: ${input##*/} ($SKIP_REASON)")"
       fi
       continue
     fi
@@ -521,7 +537,9 @@ run_batch() {
       _bp_convert "$input"
     fi
     if ((BP_CANCELLED)); then
-      _bp_notify "Cancelled ($((BP_INDEX - BP_NOT_DONE)) of $BP_COUNT files done, the others were NOT touched)"
+      done_count=$((BP_INDEX - BP_NOT_DONE))
+      _bp_notify "$(say "Cancelled ($done_count of $BP_COUNT files done, the others were NOT touched)" \
+        "Abgebrochen ($done_count von $BP_COUNT Dateien fertig, die übrigen unverändert)")"
       break
     fi
     batch_progress_advance

@@ -27,28 +27,31 @@ accept() {
   local size
 
   if ! is_valid_file "$1"; then
-    SKIP_REASON="file is corrupted or unreadable"
+    SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
     return 1
   fi
 
   if ! has_video_streams "$1"; then
-    SKIP_REASON="no video streams — DNx conversion requires video"
+    SKIP_REASON="$(say "no video streams — DNx conversion requires video" \
+      "kein Video — DNx braucht ein Bild")"
     return 1
   fi
 
   if [[ "$MODE" == replace ]] && has_mkv_extras "$1"; then
-    SKIP_REASON=".mov cannot hold its attachments or subtitle styles — use “Convert to DNxHD/DNxHR (.mov)” to keep the original"
+    SKIP_REASON="$(say ".mov cannot hold its attachments or subtitle styles — use “Convert to DNxHD/DNxHR (.mov)” to keep the original" \
+      ".mov fasst seine Anhänge oder Untertitelstile nicht — „In DNxHD/DNxHR umwandeln (.mov)“ behält das Original")"
     return 1
   fi
 
   size=$(video_size "$1")
   if [[ ! "$size" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]]; then
-    SKIP_REASON="picture size not found"
+    SKIP_REASON="$(say "picture size not found" "Bildgröße nicht gefunden")"
     return 1
   fi
 
   if [[ "${size%x*}" -lt $DNXHR_MIN_WIDTH || "${size#*x}" -lt $DNXHR_MIN_HEIGHT ]]; then
-    SKIP_REASON="$size is below the DNxHR minimum of ${DNXHR_MIN_WIDTH}x${DNXHR_MIN_HEIGHT}"
+    SKIP_REASON="$(say "$size is below the DNxHR minimum of ${DNXHR_MIN_WIDTH}x${DNXHR_MIN_HEIGHT}" \
+      "$size ist kleiner als das Mindestmaß von DNxHR, ${DNXHR_MIN_WIDTH}x${DNXHR_MIN_HEIGHT}")"
     return 1
   fi
 }
@@ -77,4 +80,4 @@ plan() {
 
 deliver() { deliver_result "$MODE" "$@"; }
 
-run_batch "Davinci Resolve" "Davinci Resolve conversion" "DNx" "$@"
+run_batch "Davinci Resolve" "$(say "Davinci Resolve conversion" "Umwandlung für Davinci Resolve")" "DNx" "$@"

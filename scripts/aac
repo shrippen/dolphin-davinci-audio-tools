@@ -15,8 +15,8 @@ source "$SCRIPT_DIR/lib_batch_progress.sh"
 KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
 
 case "${1:-}" in
-  new) DIALOG_TITLE="Audio → AAC (new file)" ;;
-  replace) DIALOG_TITLE="Audio → AAC (replace)" ;;
+  new) DIALOG_TITLE="$(say "Audio → AAC (new file)" "Audio → AAC (neue Datei)")" ;;
+  replace) DIALOG_TITLE="$(say "Audio → AAC (replace)" "Audio → AAC (ersetzen)")" ;;
   *) echo "Usage: aac new|replace FILE..." >&2; exit 2 ;;
 esac
 MODE="$1"
@@ -36,11 +36,12 @@ ask_reencode() {
   done
   [[ -n "$list" ]] || return 0
 
-  if "$KDIALOG" --title "Already AAC" --yesno \
-    "The following files already use AAC audio:
+  if "$KDIALOG" --title "$(say "Already AAC" "Schon AAC")" --yesno \
+    "$(say "The following files already use AAC audio:" "Diese Dateien haben schon AAC-Ton:")
 
 $list
-Re-encode anyway (e.g. to fix profile or muxer issues)?"; then
+$(say "Re-encode anyway (e.g. to fix profile or muxer issues)?" \
+      "Trotzdem neu umwandeln (z. B. bei Problemen mit Profil oder Container)?")"; then
     REENCODE=yes
   else
     REENCODE=declined
@@ -51,18 +52,18 @@ accept() {
   local name
 
   if ! is_valid_file "$1"; then
-    SKIP_REASON="file is corrupted or unreadable"
+    SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
     return 1
   fi
 
   if ! has_audio_streams "$1"; then
-    SKIP_REASON="no audio streams found"
+    SKIP_REASON="$(say "no audio streams found" "keine Tonspur gefunden")"
     return 1
   fi
 
   if [[ "$REENCODE" != yes ]] && has_aac_audio "$1"; then
     if [[ "$REENCODE" == no ]]; then
-      SKIP_REASON="already AAC"
+      SKIP_REASON="$(say "already AAC" "schon AAC")"
     fi
     return 1
   fi
@@ -70,7 +71,8 @@ accept() {
   # Only a file with a wrong name gets here: .mkv keeps its container.
   name=$(video_name "$1")
   if [[ "$MODE" == replace && "${name,,}" != *.mkv ]] && has_mkv_extras "$1"; then
-    SKIP_REASON="it is an .mkv by content, and .${name##*.} cannot hold its attachments or subtitle styles"
+    SKIP_REASON="$(say "it is an .mkv by content, and .${name##*.} cannot hold its attachments or subtitle styles" \
+      "dem Inhalt nach eine .mkv, und .${name##*.} fasst ihre Anhänge oder Untertitelstile nicht")"
     return 1
   fi
 }

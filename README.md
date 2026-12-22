@@ -102,7 +102,7 @@ The installer will:
 
 ## Usage
 
-After installation, simply right-click on video or audio files in Dolphin and select **"Davinci Resolve Conversions"** from the context menu.
+After installation, simply right-click on video or audio files in Dolphin and select **"Davinci Resolve Conversions"** from the context menu (German desktop: **"Umwandeln für Davinci Resolve"**).
 
 ### Available Conversions
 
@@ -166,6 +166,7 @@ All conversions include:
 - **Single Batch Dialog**: One progress window for the whole selection (does not reopen per file)
 - **Pending File List**: Shows remaining conversions in the dialog label
 - **Duration-based ETA**: Rough remaining time weighted by media length, not file count
+- **German**: Menu, dialog and messages are German on a German desktop, English elsewhere
 - **Desktop Notifications**: Success/failure notifications when each file completes
 - **Error Handling**: Comprehensive error checking and user feedback
 
