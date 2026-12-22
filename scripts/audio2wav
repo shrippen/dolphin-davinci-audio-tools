@@ -29,6 +29,13 @@ for INPUT in "$@"; do
     continue
   fi
 
+  # .wav holds one track; the others would be lost.
+  tracks=$(count_audio_tracks "$INPUT")
+  if [[ "$tracks" -gt 1 ]]; then
+    $NOTIFY "Audio→WAV" "Skipped: $BASENAME ($tracks audio tracks, .wav holds only one)"
+    continue
+  fi
+
   QUEUE+=("$INPUT")
 done
 
@@ -60,7 +67,7 @@ for INPUT in "${QUEUE[@]}"; do
 
   copy_file_mode "$INPUT" "$TMP_OUTPUT"
 
-  if ! is_valid_file "$TMP_OUTPUT"; then
+  if ! is_valid_file "$TMP_OUTPUT" || ! has_all_tracks "$INPUT" "$TMP_OUTPUT"; then
     $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (output invalid, original was NOT touched)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance

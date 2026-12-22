@@ -37,6 +37,35 @@ has_audio_streams() {
     [[ $(detect_audio_streams "$1") != "none" ]]
 }
 
+# By index, because ffprobe names the streams of a .ts twice (program and file).
+count_audio_tracks() {
+    ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null \
+        | grep -o '[0-9]*' | sort -u | wc -l
+}
+
+# set_audio_maps FILE: fills AUDIO_MAPS with a -map for every track ffmpeg can decode and
+# counts the others in UNREADABLE_TRACKS, e.g. the spatial sound of an iPhone (apac).
+set_audio_maps() {
+    local count index
+    count=$(count_audio_tracks "$1")
+    AUDIO_MAPS=()
+    UNREADABLE_TRACKS=0
+
+    for ((index = 0; index < count; index++)); do
+        if "$FFMPEG" -nostdin -v quiet -i "$1" -map "0:a:$index" -t 0.1 -f null - >/dev/null 2>&1; then
+            AUDIO_MAPS+=(-map "0:a:$index")
+        else
+            UNREADABLE_TRACKS=$((UNREADABLE_TRACKS + 1))
+        fi
+    done
+}
+
+# has_all_tracks ORIGINAL RESULT: ffmpeg can report success and still lose the sound, e.g.
+# PCM in .ts.
+has_all_tracks() {
+    [[ $(count_audio_tracks "$1") -eq $(count_audio_tracks "$2") ]]
+}
+
 has_aac_audio() {
     local input_file="$1"
     local audio_streams
