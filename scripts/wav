@@ -23,7 +23,7 @@ shift
 WAV_ARGS=(-c:a pcm_s16le -ar 48000)
 
 accept() {
-  local tracks
+  local tracks channels
 
   if ! is_valid_file "$1"; then
     SKIP_REASON="file is corrupted or unreadable"
@@ -43,6 +43,12 @@ accept() {
 
   if [[ "$KIND" == container ]] && ! has_video_streams "$1"; then
     SKIP_REASON="audio-only — use “Audio to WAV (.wav)” instead"
+    return 1
+  fi
+
+  channels=$(count_audio_channels "$1")
+  if [[ "$KIND" == file && "$tracks" -gt 1 && "$channels" -gt "$MAX_POLYWAV_CHANNELS" ]]; then
+    SKIP_REASON="$channels channels, at most $MAX_POLYWAV_CHANNELS fit into one .wav"
     return 1
   fi
 
