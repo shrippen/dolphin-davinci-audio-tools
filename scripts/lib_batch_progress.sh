@@ -32,6 +32,11 @@ BP_LAST_PCT=-1
 BP_LAST_LABEL=""
 BP_LAST_UI_WALL=0
 
+# ffmpeg errors of this run; file and folder appear only when something fails.
+BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
+BP_LOG_FILE="$BP_LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$.log"
+BP_LOG_HINT=""
+
 media_duration_sec() {
   local input_file="$1"
   local dur hours minutes seconds
@@ -286,17 +291,36 @@ batch_progress_close() {
   fi
 }
 
+# Append the current file and ffmpeg's errors to the log. Fails if it cannot be written.
+_bp_log_failure() {
+  local err_file="$1"
+  local status="$2"
+
+  mkdir -p "$BP_LOG_DIR" 2>/dev/null || return 1
+  {
+    printf '%s (ffmpeg exit %s)\n' "${BP_FILES[$BP_INDEX]:-?}" "$status" && cat "$err_file"
+  } 2>/dev/null >>"$BP_LOG_FILE"
+}
+
+# Suffix for a failure message, empty when nothing was logged.
+# Example: " — log: ~/.local/state/dolphin-davinci-audio-tools/20260101-120000-42.log"
+batch_log_hint() {
+  printf '%s' "$BP_LOG_HINT"
+}
+
 # Run ffmpeg (or compatible) with -progress pipe:1 and feed ticks into the dialog.
-# Returns ffmpeg's exit status.
+# Returns ffmpeg's exit status; logs its errors when it fails.
 ffmpeg_with_batch_progress() {
-  local exit_file out_ms out_sec
+  local exit_file err_file out_ms out_sec
   exit_file=$(mktemp)
+  err_file=$(mktemp)
 
   # Use a subshell so PIPESTATUS is captured next to the pipeline.
   # Progress callbacks only talk to D-Bus; they do not need parent locals.
   (
     # -progress before other options so it is always honored as a global flag.
-    "$@" -nostats -progress pipe:1 2>/dev/null | while IFS= read -r line || [[ -n "$line" ]]; do
+    # Errors only, so the log stays short.
+    "$@" -v error -nostats -progress pipe:1 2>"$err_file" | while IFS= read -r line || [[ -n "$line" ]]; do
       if [[ "$line" =~ out_time_ms=([0-9]+) ]]; then
         out_ms=${BASH_REMATCH[1]}
         out_sec=$((out_ms / 1000000))
@@ -309,5 +333,12 @@ ffmpeg_with_batch_progress() {
   local ec
   ec=$(cat "$exit_file" 2>/dev/null || echo 1)
   rm -f "$exit_file"
+
+  BP_LOG_HINT=""
+  if [[ "$ec" -ne 0 ]] && _bp_log_failure "$err_file" "$ec"; then
+    BP_LOG_HINT=" — log: $BP_LOG_FILE"
+  fi
+  rm -f "$err_file"
+
   return "$ec"
 }
