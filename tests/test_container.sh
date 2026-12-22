@@ -57,4 +57,10 @@ run_script "aac replace" "$MEDIA/a.webm"
 check "a.webm, a.mkv there: files" "a (1).mkv|a.mkv" "$(media_files)"
 check "a.webm, a.mkv there: content" "another file" "$(head -c 12 "$MEDIA/a.mkv")"
 
+# The same for FLAC.
+rm -rf "${MEDIA:?}"/*
+make_media dvd.mpg "${SOURCE[@]}" -r 25 -c:v mpeg2video -bf 2 -c:a mp2
+run_script "flac replace" "$MEDIA/dvd.mpg"
+check "flac replace dvd.mpg: files" "dvd.mkv" "$(media_files)"
+
 finish

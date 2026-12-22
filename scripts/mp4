@@ -46,7 +46,7 @@ plan() {
 
   set_audio_maps "$1"
   TARGET_NAME="${base%.*}.mp4"
-  set_cover_maps "$1" mp4
+  set_cover_args "$1" mp4
   note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
   set_title_args "$1"
   set_subtitle_args "$1" mp4
@@ -59,7 +59,7 @@ plan() {
 
   # faststart: the index lies in front, so a browser can play while it loads.
   FFMPEG_ARGS=(
-    -map 0:V:0 "${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -map "0:s?"
+    -map 0:V:0 "${AUDIO_MAPS[@]}" "${COVER_ARGS[@]}" -map "0:s?"
     -c:v copy "${VIDEO_ARGS[@]}" -filter:v:0 "$filter" "${colour_args[@]}" -r:v:0 "$(video_frame_rate "$1")"
     "${AUDIO_ARGS[@]}" "${SUBTITLE_ARGS[@]}" "${TITLE_ARGS[@]}"
     -movflags +faststart

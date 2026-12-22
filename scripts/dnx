@@ -77,7 +77,7 @@ plan() {
   NOTE=" ($BP_ACTION, $size)"
   TARGET_NAME="${base%.*}.mov"
   set_audio_maps "$1"
-  set_cover_maps "$1" mov
+  set_cover_args "$1" mov
   note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
   set_title_args "$1"
   set_subtitle_args "$1" mov

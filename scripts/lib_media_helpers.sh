@@ -68,25 +68,44 @@ set_audio_maps() {
     done
 }
 
-# set_cover_maps FILE TARGET_EXT: a cover counts as a video track in ffmpeg. Fills COVER_MAPS
-# with a -map for each the target can hold and counts the others in LOST_COVERS: .mkv and .mov
-# would get a second video track, .wav holds none. Map them last.
-set_cover_maps() {
-    local index codec is_cover
-    COVER_MAPS=()
+# set_cover_args FILE TARGET_EXT [FOLDER]: a cover counts as a video track in ffmpeg. Fills
+# COVER_ARGS, to be used after the other -map, with what keeps each cover, and counts in
+# LOST_COVERS those the target cannot hold (.wav, .mov). FOLDER is for .mkv: a cover is an
+# attached file there, so it is written to FOLDER first; as a track it would be a second video.
+set_cover_args() {
+    local index codec is_cover attached
+    COVER_ARGS=()
     LOST_COVERS=0
+    attached=$(count_tracks "$1" t)
 
     while IFS=, read -r index codec is_cover _; do
         [[ "$is_cover" == 1 ]] || continue
 
         case "${2,,}:$codec" in
         flac:mjpeg | flac:png | m4a:mjpeg | m4a:png | mp4:mjpeg | mp4:png | m4v:mjpeg | m4v:png)
-            COVER_MAPS+=(-map "0:$index")
+            COVER_ARGS+=(-map "0:$index")
             ;;
+        mkv:mjpeg) _attach_cover "$1" "$index" "$3/$index.jpg" image/jpeg ;;
+        mkv:png) _attach_cover "$1" "$index" "$3/$index.png" image/png ;;
         *) LOST_COVERS=$((LOST_COVERS + 1)) ;;
         esac
     done < <(ffprobe -v error -select_streams v -show_entries stream=index,codec_name:stream_disposition=attached_pic \
         -of csv=p=0 "$1" 2>/dev/null)
+}
+
+# _attach_cover FILE INDEX PICTURE MIMETYPE: for set_cover_args; "attached" is the number of
+# attachments so far.
+_attach_cover() {
+    local name
+    if ! "$FFMPEG" -nostdin -v error -y -i "$1" -map "0:$2" -c copy -frames:v 1 -update 1 -f image2 "$3" 2>/dev/null; then
+        LOST_COVERS=$((LOST_COVERS + 1))
+        return 0
+    fi
+
+    name=$(ffprobe -v error -select_streams "$2" -show_entries stream_tags=filename -of default=nw=1:nk=1 "$1" 2>/dev/null | head -1)
+    COVER_ARGS+=(-attach "$3" "-metadata:s:t:$attached" "mimetype=$4"
+        "-metadata:s:t:$attached" "filename=${name:-cover.${3##*.}}")
+    attached=$((attached + 1))
 }
 
 # has_all_tracks ORIGINAL RESULT: ffmpeg can report success and still lose the sound, e.g.
@@ -95,13 +114,13 @@ has_all_tracks() {
     [[ $(count_audio_tracks "$1") -eq $(count_audio_tracks "$2") ]]
 }
 
-# sound_depth FILE: what its sound needs so that nothing is lost: 16, 24 or float (PCM that
-# can be louder than full scale). Lossy sound has no depth and gets 16.
+# sound_depth FILE: what its sound needs so that nothing is lost: 16, 24 or float (PCM
+# and WavPack that can be louder than full scale). Lossy sound has no depth and gets 16.
 sound_depth() {
-    ffprobe -v error -select_streams a -show_entries stream=codec_name,bits_per_sample,bits_per_raw_sample \
+    ffprobe -v error -select_streams a -show_entries stream=codec_name,sample_fmt,bits_per_sample,bits_per_raw_sample \
         -of csv=p=0 "$1" 2>/dev/null \
-        | awk -F, '/^pcm_f/ { float = 1 }
-            $2 + 0 > 16 || $3 + 0 > 16 { deep = 1 }
+        | awk -F, '/^pcm_f/ || /^wavpack,flt/ { float = 1 }
+            $3 + 0 > 16 || $4 + 0 > 16 { deep = 1 }
             END { print (float ? "float" : deep ? 24 : 16) }'
 }
 

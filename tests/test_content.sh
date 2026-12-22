@@ -99,6 +99,11 @@ make_media hot.mka -f lavfi -i "aevalsrc=2*sin(2764*t):s=48000:d=1" -c:a pcm_f32
 run_script "wav file" "$MEDIA/hot.mka"
 check "wav file of float: stays float" "pcm_f32le" "$(probe "$MEDIA/hot.wav" stream=codec_name a)"
 
+fresh
+make_media hot.wv -f lavfi -i "aevalsrc=2*sin(2764*t):s=48000:d=1" -c:a wavpack -sample_fmt fltp
+run_script "wav file" "$MEDIA/hot.wv"
+check "wav file of WavPack in float: stays float" "pcm_f32le" "$(probe "$MEDIA/hot.wav" stream=codec_name a)"
+
 # In .mp4, also where the rate is changed: ffmpeg then names 32 bit for sound of 24.
 for ext in mp4 mov mkv; do
   fresh

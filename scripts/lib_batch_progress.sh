@@ -41,6 +41,9 @@ BP_FFMPEG_PID=""
 BP_TMP_FILE=""
 BP_ERR_FILE=""
 
+# For files a script needs during the run, e.g. a cover; removed at the end.
+BP_WORK_DIR=""
+
 # ffmpeg errors of this run; file and folder appear only when something fails.
 BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
 BP_LOG_FILE="$BP_LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$.log"
@@ -394,6 +397,7 @@ _bp_kill_ffmpeg() {
 _bp_clean_up() {
   _bp_kill_ffmpeg
   rm -f "$BP_TMP_FILE" "$BP_ERR_FILE"
+  rm -rf "$BP_WORK_DIR"
   batch_progress_close
 }
 
@@ -444,7 +448,8 @@ ffmpeg_with_batch_progress() {
     BP_LOG_HINT="$(say " — log:" " — Protokoll:") $BP_LOG_FILE"
   elif ((ec != 0)) && [[ -s "$BP_ERR_FILE" ]]; then
     # No log, e.g. on a full disk: the first error names the cause.
-    BP_LOG_HINT=" — $(head -1 "$BP_ERR_FILE" | cut -c1-"$BP_ERROR_LENGTH")"
+    IFS= read -r line <"$BP_ERR_FILE" || true
+    BP_LOG_HINT=" — ${line:0:BP_ERROR_LENGTH}"
   fi
   rm -f "$BP_ERR_FILE"
 
@@ -564,6 +569,8 @@ run_batch() {
 
   batch_progress_start "$title" "$action" "${queue[@]}"
   trap '_bp_clean_up' EXIT
+  # Without it, e.g. on a full disk, a cover is left out and named.
+  BP_WORK_DIR=$(mktemp -d) || BP_WORK_DIR=/nonexistent
 
   for input in "${queue[@]}"; do
     if ! _bp_is_cancelled; then
@@ -578,6 +585,7 @@ run_batch() {
     batch_progress_advance
   done
 
+  rm -rf "$BP_WORK_DIR"
   batch_progress_close
   trap - EXIT
 }

@@ -46,7 +46,7 @@ done
 check "scripts for video leave a song alone" "song.mp3" "$(media_files)"
 check "scripts for video say why" 3 "$(told Skipped)"
 
-# --- A video with a cover. .mp4 keeps it; .mkv and .mov would get it as a second video track.
+# --- A video with a cover. .mp4 keeps it, .mkv as an attachment; .mov does not hold one.
 video_with_cover() {
   fresh
   make_media film.mp4 "${PICTURE[@]}" "${TONE[@]}" -i "$SANDBOX/cover.jpg" -map 0 -map 1 -map 2 \
@@ -54,7 +54,7 @@ video_with_cover() {
     -metadata:s:a:0 handler_name=Mic
 }
 
-for script in "flac replace:film.mkv:0" "flac new:film.mkv:0" "wav container:film.mp4:1" \
+for script in "flac replace:film.mkv:1" "flac new:film.mkv:1" "wav container:film.mp4:1" \
   "aac replace:film.mp4:1" "aac new:film (1).mp4:1" "dnx replace:film.mov:0" "dnx new:film.mov:0" "mp4:film (1).mp4:1"; do
   IFS=: read -r choice name kept <<<"$script"
   video_with_cover alac
@@ -64,6 +64,24 @@ for script in "flac replace:film.mkv:0" "flac new:film.mkv:0" "wav container:fil
   check "$choice, video with cover: sound" 1 "$(count_streams "$result" a)"
   check "$choice, video with cover: cover" "$kept" "$(covers "$result")"
   check "$choice, video with cover: loss told" "$((1 - kept))" "$(told 'without its cover')"
+done
+
+# A film library: .mkv with fonts and both kinds of cover.
+printf 'no font' >"$SANDBOX/a.ttf"
+for script in "aac replace" "flac replace" "wav container"; do
+  fresh
+  make_media film.mkv "${PICTURE[@]}" "${TONE[@]}" -attach "$SANDBOX/a.ttf" -metadata:s:t:0 mimetype=font/ttf \
+    -attach "$SANDBOX/cover.jpg" -metadata:s:t:1 mimetype=image/jpeg \
+    -attach "$SANDBOX/cover.png" -metadata:s:t:2 mimetype=image/png "${H264[@]}" -c:a alac
+  run "$script" "$MEDIA/film.mkv"
+  result="$MEDIA/film.mkv"
+  check "$script, .mkv with covers: files" "film.mkv" "$(media_files)"
+  check "$script, .mkv with covers: covers" 2 "$(covers "$result")"
+  check "$script, .mkv with covers: video tracks" 1 "$(count_streams "$result" V)"
+  check "$script, .mkv with covers: font" "a.ttf" "$(probe "$result" stream_tags=filename t)"
+  check "$script, .mkv with covers: same picture" "$(cksum <"$SANDBOX/cover.jpg")" \
+    "$(ffmpeg -nostdin -v error -i "$result" -map 0:v:1 -c copy -f image2pipe - | cksum)"
+  check "$script, .mkv with covers: no loss told" 0 "$(told 'without its cover')"
 done
 
 # Of two video tracks with titles an .mp4 for upload takes the first.

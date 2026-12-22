@@ -122,6 +122,13 @@ check "unwritable: the error itself" \
   "notify Audio→FLAC Conversion failed: c d.mp4 (FFmpeg error, original was NOT touched) — stub: cannot convert" "$(grep 'c d.mp4' "$STUB_LOG" | grep '^notify')"
 check "unwritable: no noise" 0 "$(grep -c "$APP" "$SANDBOX/out.log")"
 
+# A long error is cut between letters, not inside one.
+printf '#!/usr/bin/env bash\n[[ " $* " == *" -progress "* ]] || exec ffmpeg "$@"\nprintf "a%%s" "$(printf "ü%%.0s" {1..300})" >&2\nexit 1\n' >"$SANDBOX/wordy-ffmpeg"
+chmod +x "$SANDBOX/wordy-ffmpeg"
+: >"$STUB_LOG"
+LC_ALL=C.UTF-8 FFMPEG="$SANDBOX/wordy-ffmpeg" run_script "flac new" "$MEDIA/a b.mp4"
+check "unwritable: message is valid text" 1 "$(iconv -f UTF-8 -t UTF-16 "$STUB_LOG" >/dev/null 2>&1 && grep -c '^notify.*— aü' "$STUB_LOG")"
+
 # Uninstalling removes the logs and says so.
 reset
 mkdir -p "$XDG_STATE_HOME/$APP"

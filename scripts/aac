@@ -113,19 +113,19 @@ plan() {
 
   if is_audio_only "$1"; then
     TARGET_NAME="${base%.*}.m4a"
-    set_cover_maps "$1" m4a
+    set_cover_args "$1" m4a
     note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
-    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -c:v copy "${AAC_ARGS[@]}" "${TITLE_ARGS[@]}")
+    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_ARGS[@]}" -c:v copy "${AAC_ARGS[@]}" "${TITLE_ARGS[@]}")
     return 0
   fi
 
   TARGET_NAME=$(video_name "$1")
   ext="${TARGET_NAME##*.}"
   set_subtitle_args "$1" "$ext"
-  set_cover_maps "$1" "$ext"
+  set_cover_args "$1" "$ext" "$BP_WORK_DIR"
   note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
   FFMPEG_ARGS=(
-    -map 0:V "${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -map 0:V "${AUDIO_MAPS[@]}" "${COVER_ARGS[@]}" -map "0:s?" -map "0:t?"
     -c:v copy "${AAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
   )
   if [[ "${ext,,}" != mkv ]]; then

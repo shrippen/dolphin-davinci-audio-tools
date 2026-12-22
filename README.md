@@ -121,7 +121,7 @@ After installation, simply right-click on video or audio files in Dolphin and se
 
 All audio tracks are converted. A `.wav` gets several tracks as channels of one polyphonic file (track 1 first), which Resolve reads; it has 48kHz and 16-bit, or 24-bit or float (32-bit) if the source has more. `.flac` holds only one track, so an audio-only file with several is skipped. A track FFmpeg cannot read (e.g. spatial audio of an iPhone) is left out of a new file; replacing skips such a file.
 
-Titles of tracks stay: in `.mp4`, `.mov` and `.m4a` as the handler name, in `.wav` and `.flac` in the comment. A cover stays in `.flac`, `.m4a` and `.mp4`; `.wav`, `.mkv` and `.mov` lack it, and the message says so. FLAC and WAV keep every video track of a video, MP4 for upload takes the first.
+Titles of tracks stay: in `.mp4`, `.mov` and `.m4a` as the handler name, in `.wav` and `.flac` in the comment. A cover stays in `.flac`, `.m4a`, `.mp4` and `.mkv`; `.wav` and `.mov` lack it, and the message says so. FLAC and WAV keep every video track of a video, MP4 for upload takes the first.
 
 #### Davinci Resolve Video Conversions
 - **Convert to DNxHD/DNxHR (replace)**: Any resolution → appropriate intra-frame codec, replaces original file

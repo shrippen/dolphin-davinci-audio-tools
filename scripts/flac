@@ -62,19 +62,23 @@ plan() {
   set_audio_maps "$1"
   if is_audio_only "$1"; then
     TARGET_NAME="${base%.*}.flac"
-    set_cover_maps "$1" flac
+    set_cover_args "$1" flac
     note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
     set_comment_args "$1"
-    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -c:v copy "${FLAC_ARGS[@]}" "${COMMENT_ARGS[@]}")
+    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_ARGS[@]}" -c:v copy "${FLAC_ARGS[@]}" "${COMMENT_ARGS[@]}")
     return 0
   fi
 
   TARGET_NAME="${base%.*}.mkv"
-  set_cover_maps "$1" mkv
+
+  # Packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
+  INPUT_ARGS=(-fflags +genpts)
+
+  set_cover_args "$1" mkv "$BP_WORK_DIR"
   note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
   set_subtitle_args "$1" mkv
   FFMPEG_ARGS=(
-    -map 0:V "${AUDIO_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -map 0:V "${AUDIO_MAPS[@]}" "${COVER_ARGS[@]}" -map "0:s?" -map "0:t?"
     -c:v copy "${FLAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
   )
 }

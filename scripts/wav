@@ -96,7 +96,7 @@ plan() {
   local base="${1##*/}" tracks channels
   tracks=$(count_audio_tracks "$1")
   DELIVERY=replace
-  set_cover_maps "$1" wav
+  set_cover_args "$1" wav
   set_wav_args "$1"
   set_comment_args "$1"
 
@@ -128,10 +128,10 @@ plan() {
   # Packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
   INPUT_ARGS=(-fflags +genpts)
   set_subtitle_args "$1" "$(container_of "$TARGET_NAME")"
-  set_cover_maps "$1" "$(container_of "$TARGET_NAME")"
+  set_cover_args "$1" "$(container_of "$TARGET_NAME")" "$BP_WORK_DIR"
   note_left_out 0 "$LOST_COVERS"
   FFMPEG_ARGS=(
-    -map 0:V -map 0:a "${COVER_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -map 0:V -map 0:a "${COVER_ARGS[@]}" -map "0:s?" -map "0:t?"
     -c:v copy "${WAV_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
   )
 }
