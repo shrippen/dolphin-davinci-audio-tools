@@ -110,6 +110,8 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
     continue
   fi
 
+  copy_file_mode "$INPUT" "$TMP_OUTPUT"
+
   if [[ -f "$TMP_OUTPUT" ]]; then
     NEW_BASENAME=$(replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME")
     if [[ "$BASENAME" == "$NEW_BASENAME" ]]; then

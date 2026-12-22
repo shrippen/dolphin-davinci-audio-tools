@@ -209,6 +209,12 @@ detect_video_codec() {
     fi
 }
 
+# copy_file_mode SOURCE TARGET: the result keeps the permissions of the original,
+# not the 600 of mktemp. Ignores failure, e.g. on exFAT or NTFS.
+copy_file_mode() {
+    chmod --reference="$1" "$2" 2>/dev/null || true
+}
+
 get_unique_filename() {
     local dir="$1"
     local name="$2"
