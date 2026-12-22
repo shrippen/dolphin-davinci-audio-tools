@@ -31,8 +31,19 @@ check "LANG alone" 1 "$(grep -c '^notify.* Übersprungen' "$STUB_LOG")"
 LANGUAGE=en_US:de LANG=de_DE.UTF-8 run_script "flac new" "$MEDIA/a.wav"
 check "English first in LANGUAGE" 1 "$(grep -c '^notify.* Created: a (1).flac' "$STUB_LOG")"
 
-# A message that does not go through "say" stays English.
-check "no message left out" "" \
-  "$(grep -nE '(SKIP_REASON|DIALOG_TITLE|NOTE)\+?="( . )?[[:alpha:]]|_bp_notify "[A-Z]' "$SCRIPTS"/* | grep -v 'say "\|"Audio → WAV (.wav)"')"
+# More files than the dialog names.
+rm -rf "${MEDIA:?}"/*
+make_media 1.wav -f lavfi -i "sine=d=1"
+for number in {2..8}; do
+  cp "$MEDIA/1.wav" "$MEDIA/$number.wav"
+done
+in_german "flac new" "$MEDIA"/*.wav
+check "pending files" 1 "$(grep -c '6.wav… (+2 weitere)' <(grep Ausstehend "$STUB_LOG" | head -1))"
+check "end of the batch" 1 "$(grep -c 'setLabelText Fertig' "$STUB_LOG")"
+
+# Every sentence set as a message goes through "say".
+check "no sentence without say" "" "$(grep -nE \
+  '(SKIP_REASON|DIALOG_TITLE|NOTE)\+?="[^"]*[a-z]{2} |(_bp_notify|_bp_set_label|--title|echo|printf) "[^$%-]*[a-zA-Z]{4}' \
+  "$SCRIPTS"/{flac,wav,aac,dnx,mp4,lib_batch_progress.sh} | grep -v 'say \|>&2\|"Audio → WAV (.wav)"')"
 
 finish

@@ -215,7 +215,7 @@ echo
 echo "To use the service menus:"
 echo "1. Restart Dolphin (or open a new Dolphin window)"
 echo "2. Right-click on any video or audio file"
-echo "3. Select 'Davinci Resolve Conversions' from the context menu"
+echo "3. Select 'Davinci Resolve Conversions' (German: 'Umwandeln für Davinci Resolve') from the context menu"
 echo
 echo "Files have been installed to:"
 echo "• Service menus: $SERVICE_DIR"

@@ -102,7 +102,7 @@ The installer will:
 
 ## Usage
 
-After installation, simply right-click on video or audio files in Dolphin and select **"Davinci Resolve Conversions"** from the context menu.
+After installation, simply right-click on video or audio files in Dolphin and select **"Davinci Resolve Conversions"** from the context menu (German desktop: **"Umwandeln für Davinci Resolve"**).
 
 ### Available Conversions
 

@@ -168,7 +168,7 @@ _bp_pending_list() {
     names+=("${BP_NAMES[$i]}")
   done
   if ((${#names[@]} == 0)); then
-    echo "(none)"
+    say "(none)" "(keine)"
     return
   fi
   if ((${#names[@]} > max_show)); then
@@ -176,7 +176,7 @@ _bp_pending_list() {
     local rest=$((${#names[@]} - max_show))
     local joined
     joined=$(printf '%s, ' "${shown[@]}")
-    printf '%s… (+%d more)' "${joined%, }" "$rest"
+    echo "${joined%, }… $(say "(+$rest more)" "(+$rest weitere)")"
   else
     local joined
     joined=$(printf '%s, ' "${names[@]}")
