@@ -79,7 +79,7 @@ for INPUT in "${QUEUE[@]}"; do
       -c:a pcm_s16le -ar 48000 \
       -map_metadata 0 \
       "$TMP_OUTPUT"; then
-    $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (FFmpeg error, original was NOT touched)"
+    $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (FFmpeg error, original was NOT touched)$(batch_log_hint)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance
     continue

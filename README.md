@@ -233,7 +233,7 @@ chmod +x ~/.local/share/kio/servicemenus/*.desktop
 ```
 
 #### Conversion Failures
-- Check system logs: `journalctl -r`
+- Read FFmpeg's error: the failure notification names the log file, in `~/.local/state/dolphin-davinci-audio-tools/` (or `$XDG_STATE_HOME/dolphin-davinci-audio-tools/`)
 - Verify file permissions and disk space
 - Ensure source files aren't corrupted
 
@@ -253,6 +253,9 @@ rm ~/.local/share/kio/servicemenus/dolphin-davinci-conversions.desktop
 
 # Remove scripts
 rm -rf ~/.local/share/dolphin-davinci-audio-tools
+
+# Remove logs of failed conversions
+rm -rf ~/.local/state/dolphin-davinci-audio-tools
 
 # Restart Dolphin
 kquitapp5 dolphin && dolphin

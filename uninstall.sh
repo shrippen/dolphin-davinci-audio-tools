@@ -6,6 +6,7 @@ set -e
 
 SERVICE_DIR="$HOME/.local/share/kio/servicemenus"
 SCRIPT_DEST_DIR="$HOME/.local/share/dolphin-davinci-audio-tools"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
 
 echo "=== Dolphin Davinci Audio Tools Uninstallation ==="
 echo
@@ -15,6 +16,7 @@ confirm_uninstall() {
     echo "This will remove:"
     echo "• Service menu: $SERVICE_DIR/dolphin-davinci-conversions.desktop"
     echo "• Scripts directory: $SCRIPT_DEST_DIR"
+    echo "• Log directory: $LOG_DIR"
     echo
     read -p "Are you sure you want to uninstall Dolphin Davinci Audio Tools? [y/N] " yn
     if [[ ! "$yn" =~ ^[Yy]$ ]]; then
@@ -33,6 +35,11 @@ fi
 
 if [ -d "$SCRIPT_DEST_DIR" ]; then
     echo "✓ Found scripts installation"
+    installation_exists=true
+fi
+
+if [ -d "$LOG_DIR" ]; then
+    echo "✓ Found conversion logs"
     installation_exists=true
 fi
 
@@ -61,6 +68,12 @@ if [ -d "$SCRIPT_DEST_DIR" ]; then
     echo "✓ Removed scripts directory: $SCRIPT_DEST_DIR"
 else
     echo "⚠ Scripts directory not found: $SCRIPT_DEST_DIR"
+fi
+
+# Remove logs of failed conversions
+if [ -d "$LOG_DIR" ]; then
+    rm -rf "$LOG_DIR"
+    echo "✓ Removed log directory: $LOG_DIR"
 fi
 
 # Clean up empty parent directories if they exist

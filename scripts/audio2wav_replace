@@ -67,7 +67,7 @@ for INPUT in "${QUEUE[@]}"; do
       "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT"; then
-    $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (FFmpeg error)"
+    $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (FFmpeg error)$(batch_log_hint)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance
     continue

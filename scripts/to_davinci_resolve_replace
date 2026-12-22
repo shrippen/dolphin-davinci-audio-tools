@@ -161,7 +161,7 @@ for INPUT in "${QUEUE[@]}"; do
   fi
 
   if [[ "$ffmpeg_ok" != true ]]; then
-    $NOTIFY "Davinci Resolve" "Conversion failed: $BASENAME (FFmpeg error)"
+    $NOTIFY "Davinci Resolve" "Conversion failed: $BASENAME (FFmpeg error)$(batch_log_hint)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance
     continue
