@@ -16,6 +16,7 @@ Dolphin Davinci Audio Tools provides right-click context menu options in KDE Dol
 
 - **Audio Conversions**: Convert audio to FLAC, WAV, or AAC — any input codec FFmpeg supports
 - **Davinci Resolve Codecs**: DNxHD (1920×1080) and DNxHR SQ (every other size) with smart resolution detection
+- **Upload**: H.264/AAC `.mp4` from a Resolve export
 - **Container Support**: Professional .mov containers for DNx codecs
 - **Progress Tracking**: Single batch dialog with pending files and duration-based ETA
 - **Batch Processing**: Convert multiple files simultaneously
@@ -126,6 +127,10 @@ All audio tracks are converted. A `.wav` gets several tracks as channels of one 
 - Skips audio-only files (requires a video stream)
 
 *Note: Both entries convert to DNxHD (1920×1080) or DNxHR SQ (any other size) based on video resolution.*
+
+#### Video for Upload
+- **Convert to MP4 for upload (H.264/AAC, new file)**: Any video, e.g. a DNx export of Resolve → `.mp4` with H.264 (4:2:0, 8 bit, CRF 18) and AAC (320kb/s), creates new file, preserves original
+- Skips audio-only files (requires a video stream)
 
 ### Smart Container Selection
 

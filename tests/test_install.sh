@@ -27,8 +27,8 @@ check_menu() {
   while read -r command; do
     count=$((count + 1))
     [[ -x "$command" ]] || missing+="$command "
-  done < <(sed -n 's/^Exec=\([^ ]*\) [a-z]* %F$/\1/p' "$MENU")
-  check "$1: menu entries" 8 "$count"
+  done < <(sed -n 's/^Exec=\([^ ]*\) [a-z ]*%F$/\1/p' "$MENU")
+  check "$1: menu entries" 9 "$count"
   check "$1: menu scripts installed" "" "$missing"
   check "$1: no placeholder" 0 "$(grep -c /path/to/scripts "$MENU")"
 }
