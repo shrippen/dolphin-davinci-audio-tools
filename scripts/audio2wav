@@ -35,6 +35,12 @@ for INPUT in "$@"; do
     continue
   fi
 
+  channels=$(count_audio_channels "$INPUT")
+  if [[ "$channels" -gt "$MAX_POLYWAV_CHANNELS" ]]; then
+    $NOTIFY "Audio→WAV" "Skipped: $BASENAME ($channels channels, at most $MAX_POLYWAV_CHANNELS fit into one .wav)"
+    continue
+  fi
+
   QUEUE+=("$INPUT")
 done
 
@@ -61,7 +67,7 @@ for INPUT in "${QUEUE[@]}"; do
     set_polywav_args "$INPUT"
     SOUND_ARGS=("${POLYWAV_ARGS[@]}")
     has_all_sound=has_all_channels
-    $NOTIFY "Audio→WAV" "$BASENAME: $tracks tracks as $(count_audio_channels "$INPUT") channels of one .wav"
+    $NOTIFY "Audio→WAV" "Converting $BASENAME: $tracks tracks become $(count_audio_channels "$INPUT") channels of one .wav"
   fi
 
   if ! ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
