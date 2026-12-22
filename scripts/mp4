@@ -36,7 +36,7 @@ accept() {
 
   set_audio_maps "$1"
   if [[ ${#AUDIO_MAPS[@]} -eq 0 && "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="FFmpeg cannot read its sound"
+    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
     return 1
   fi
 }
