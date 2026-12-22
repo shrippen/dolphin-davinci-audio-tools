@@ -15,8 +15,9 @@ can read, with ffmpeg and kdialog. A bug that matters loses or damages the user'
 - **Lost streams:** a video loses its subtitles, chapters, metadata, second audio track or
   video stream in a conversion (`-map`, `-map_metadata`), or the wrong stream is converted.
 - **Wrong result:** FLAC, AAC or WAV with another rate or depth than the README names;
-  DNxHD above 1080p or DNxHR at or below it; vertical video taken as horizontal; AAC
-  made from AAC; a container that cannot hold the new sound.
+  DNxHD for a picture that is not 1920×1080 (all others are DNxHR SQ); a frame rate other
+  than the source's; vertical video taken as horizontal; AAC made from AAC; a container
+  that cannot hold the new sound.
 - **Wrong name:** a new file that overwrites another instead of `name (1).ext`; an
   extension that does not match the content.
 - **Bad file names:** spaces, quotes, `$`, newlines or a leading `-` in a selected file's
@@ -32,18 +33,18 @@ can read, with ffmpeg and kdialog. A bug that matters loses or damages the user'
 
 - Layers: as in `ARCHITECTURE.md`. A menu entry holds no logic; a format script calls no
   other script; the libraries do not know single formats; `scripts/` does not know `demo/`.
-- Replacing an original belongs in one place, after the result is checked. Five scripts
-  still do it themselves (`ARCHITECTURE.md`, "Known deviations"): that is **Bestand**; a
-  new copy of that logic in a format script is **Wichtig**.
+- Replacing an original belongs in one place, after the result is checked. What
+  `ARCHITECTURE.md`, "Known deviations", still lists is **Bestand**; a new copy of that
+  logic in a format script is **Wichtig**.
 - Shell: every expansion quoted, `set` options and `trap` cleanup as in the neighbouring
   scripts, no `eval` on file names.
-- There are no tests. A change to what a script decides (target name, DNx variant, when an
-  original may go) is checked by reading the paths it takes. Say which input you followed.
+- `tests/run.sh` is clean. A change to what a script decides (target name, DNx variant, when
+  an original may go) has a test in `tests/`. Say which further input you followed.
 - A new needed program: in `install.sh`, README and landing page together.
 - GUI rule: the landing page (`docs/index.html`) uses Kante as it is, no own colours or
   fonts. The dialogs are kdialog and need nothing from Kante.
-- Bug fixes: the cause removed. A test that failed before is wanted where the code can be
-  tested; today there is no test setup.
+- Bug fixes: the cause removed. A test in `tests/` that failed before; the PR names
+  what it printed.
 - Structure: `pipx run tools/structure-check.py` is clean; a new or raised
   entry in `structure.baseline` only with its reason in the PR.
 
