@@ -71,8 +71,12 @@ count_audio_channels() {
         | sed 's/,*$//' | sort -u | awk -F, 'NF { sum += $2 } END { print sum + 0 }'
 }
 
+# has_all_channels ORIGINAL RESULT: also as long as the longest track of set_polywav_args.
 has_all_channels() {
-    [[ $(count_audio_channels "$1") -eq $(count_audio_channels "$2") ]]
+    local samples
+    samples=$(ffprobe -v error -select_streams a:0 -show_entries stream=duration_ts -of csv=p=0 "$2" 2>/dev/null)
+
+    [[ $(count_audio_channels "$1") -eq $(count_audio_channels "$2") && "$samples" -ge "$POLYWAV_SAMPLES" ]]
 }
 
 # discrete_channels COUNT: a filter that keeps the first COUNT channels and takes their names
@@ -85,32 +89,40 @@ discrete_channels() {
     echo "channelmap=$map:${1}C"
 }
 
-# ffmpeg merges at most 64 channels; one is needed for the length.
-MAX_POLYWAV_CHANNELS=63
+# At 48 kHz, gaps filled, so that every track starts and runs as in the original.
+POLYWAV_SOUND="aresample=48000:async=1:first_pts=0"
+
+# ffmpeg merges at most this many.
+MAX_POLYWAV_CHANNELS=64
+
+# longest_track FILE: samples of the longest track. Decodes the sound to count them: the
+# duration ffprobe names can be missing or too short.
+longest_track() {
+    "$FFMPEG" -nostdin -hide_banner -nostats -i "$1" -map 0:a \
+        -af "$POLYWAV_SOUND,astats=measure_perchannel=none:measure_overall=Number_of_samples" -f null - 2>&1 \
+        | awk '/Number of samples:/ && $NF > longest { longest = $NF } END { print longest + 0 }'
+}
 
 # set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
-# after channel, which is how a recorder and Resolve keep several tracks in a .wav.
-#   track 1 (mono) ──────┐
-#                        ├─ channels 1 | 2 | 3
-#   track 2 (stereo) ────┘
-# The merge stops with the shortest track. So each gets endless silence at its end, and a
-# mix of all, which is as long as the longest, is merged as a last channel and dropped. The
-# duration ffprobe names is no help: it can be missing or too short.
+# after channel, which is how a recorder and Resolve keep several tracks in a .wav. The
+# merge stops with the shortest track, so all get silence up to the longest:
+#   track 1 (mono)    ████░░ ─┐
+#                             ├─ channels 1 | 2 | 3
+#   track 2 (stereo)  ██████ ─┘
+# POLYWAV_SAMPLES is the length the result must have.
 set_polywav_args() {
-    local filter="" labels="" mixes="" count=0 total=0 channels
+    local filter="" labels="" count=0 total=0 channels
+    POLYWAV_SAMPLES=$(longest_track "$1")
 
     while read -r channels; do
-        filter+="[0:a:$count]aresample=48000:async=1:first_pts=0,asplit[s$count][l$count];"
-        filter+="[s$count]$(discrete_channels "$channels"),apad[t$count];[l$count]pan=mono|c0=c0[m$count];"
+        filter+="[0:a:$count]$POLYWAV_SOUND,$(discrete_channels "$channels"),apad=whole_len=$POLYWAV_SAMPLES[t$count];"
         labels+="[t$count]"
-        mixes+="[m$count]"
         count=$((count + 1))
         total=$((total + channels))
     done < <(ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
         | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2)
 
-    filter+="${mixes}amix=inputs=$count:duration=longest[length];"
-    filter+="${labels}[length]amerge=inputs=$((count + 1)),$(discrete_channels "$total")[poly]"
+    filter+="${labels}amerge=inputs=$count,$(discrete_channels "$total")[poly]"
 
     # RF64 only above 4 GB, which many channels reach within hours.
     POLYWAV_ARGS=(-filter_complex "$filter" -map "[poly]" -rf64 auto)

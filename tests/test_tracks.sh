@@ -53,6 +53,36 @@ check "audio2wav, two tracks: order" "500 1000 2000" \
   "$(zero_crossings "$MEDIA/rec.wav" 0) $(zero_crossings "$MEDIA/rec.wav" 1) $(zero_crossings "$MEDIA/rec.wav" 2)"
 check "audio2wav, two tracks: told" 1 "$(grep -c '2 tracks.* 3 channels' "$STUB_LOG")"
 
+# Whichever track is the longest.
+for lengths in "3 1" "1 3" "3 2 1" "2 3 1" "1 2 3"; do
+  rm -rf "${MEDIA:?}"/*
+  inputs=()
+  maps=()
+  for length in $(tr ' ' '\n' <<<"$lengths"); do
+    maps+=(-map "$((${#inputs[@]} / 4))")
+    inputs+=(-f lavfi -i "sine=d=$length:r=48000")
+  done
+  make_media rec.mka "${inputs[@]}" "${maps[@]}" -c:a flac
+  run_script audio2wav "$MEDIA/rec.mka"
+  check "audio2wav, tracks of $lengths s: length" "3.000000" "$(probe "$MEDIA/rec.wav" stream=duration a)"
+done
+
+# An ffmpeg that stops too early and reports success (-t 1 in place of -rf64 auto).
+SHORT="$SANDBOX/short-ffmpeg"
+cat >"$SHORT" <<'STUB'
+#!/usr/bin/env bash
+if [[ " $* " == *" -progress "* ]]; then
+  args=("${@/#-rf64/-t}")
+  exec ffmpeg "${args[@]/#auto/1}"
+fi
+exec ffmpeg "$@"
+STUB
+chmod +x "$SHORT"
+rm -rf "${MEDIA:?}"/*
+make_media rec.mka "${TRACKS[@]}" -map 0 -map 1 -c:a flac -af apad=whole_dur=3
+FFMPEG="$SHORT" run_script audio2wav "$MEDIA/rec.mka"
+check "audio2wav, result too short: files" "rec.mka" "$(media_files)"
+
 # ffprobe names a too short duration where the time starts again, as in joined recordings.
 rm -rf "${MEDIA:?}"/*
 make_media part.ts "${TRACKS[@]}" -map 0 -map 1 -c:a aac
@@ -73,16 +103,16 @@ make_mono() {
 }
 
 # Numbers of channels without a name of their own, and the most ffmpeg can merge.
-for count in 9 63; do
+for count in 9 64; do
   make_mono "$count"
   run_script audio2wav "$MEDIA/many.mka"
   check "audio2wav, $count tracks: channels" "$count" "$(probe "$MEDIA/many.wav" stream=channels a)"
 done
 
-make_mono 64
+make_mono 65
 run_script audio2wav "$MEDIA/many.mka"
-check "audio2wav, 64 tracks: files" "many.mka" "$(media_files)"
-check "audio2wav, 64 tracks: told" 1 "$(grep -c 'Skipped: many.mka (64 channels' "$STUB_LOG")"
+check "audio2wav, 65 tracks: files" "many.mka" "$(media_files)"
+check "audio2wav, 65 tracks: told" 1 "$(grep -c 'Skipped: many.mka (65 channels' "$STUB_LOG")"
 
 # A track that cannot be read would be missing: nothing is replaced.
 rm -rf "${MEDIA:?}"/*
