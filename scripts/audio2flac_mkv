@@ -25,6 +25,13 @@ for INPUT in "$@"; do
     continue
   fi
 
+  # .flac holds one track; the others would be lost.
+  tracks=$(count_audio_tracks "$INPUT")
+  if is_audio_only "$INPUT" && [[ "$tracks" -gt 1 ]]; then
+    $NOTIFY "Audio→FLAC" "Skipped: $BASENAME ($tracks audio tracks, .flac holds only one)"
+    continue
+  fi
+
   QUEUE+=("$INPUT")
 done
 
@@ -39,6 +46,12 @@ for INPUT in "${QUEUE[@]}"; do
   DIR="$(dirname "$INPUT")"
   BASENAME="$(basename "$INPUT")"
   NAME="${BASENAME%.*}"
+
+  set_audio_maps "$INPUT"
+  note=""
+  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    note=" — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read"
+  fi
 
   if is_audio_only "$INPUT"; then
     output_ext="flac"
@@ -57,7 +70,7 @@ for INPUT in "${QUEUE[@]}"; do
     TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mkv")"
     ffmpeg_args=(
       -y -i "$INPUT"
-      -map 0:v:0 -map 0:a:0 -map 0:s?
+      -map 0:v:0 "${AUDIO_MAPS[@]}" -map 0:s?
       -c:v copy
       -c:a flac -sample_fmt s16 -ar 48000
       -c:s copy
@@ -77,9 +90,9 @@ for INPUT in "${QUEUE[@]}"; do
     FINAL="$DIR/$output_filename"
     mv "$TMP_OUTPUT" "$FINAL"
     if [[ "$output_filename" != "${NAME}.${output_ext}" ]]; then
-      $NOTIFY "Audio→FLAC" "Created: $output_filename (renamed to avoid overwrite)"
+      $NOTIFY "Audio→FLAC" "Created: $output_filename (renamed to avoid overwrite)$note"
     else
-      $NOTIFY "Audio→FLAC" "Created: $output_filename"
+      $NOTIFY "Audio→FLAC" "Created: $output_filename$note"
     fi
   else
     $NOTIFY "Audio→FLAC" "Conversion failed: $BASENAME"
