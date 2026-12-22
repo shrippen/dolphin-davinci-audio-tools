@@ -78,7 +78,10 @@ plan() {
 
   # Several tracks become channels of the one track a .wav holds.
   if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
-    set_polywav_args "$1"
+    if ! set_polywav_args "$1"; then
+      SKIP_REASON="its sound changes rate or channels in the middle, the original was NOT touched"
+      return 1
+    fi
     DELIVERY=merge
     TARGET_NAME="${base%.*}.wav"
     channels=$(count_audio_channels "$1")
