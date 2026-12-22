@@ -3,7 +3,7 @@
 # Progress and ETA are weighted by media duration, not file count.
 #
 # A format script defines three functions and calls run_batch NAME TITLE ACTION FILE...:
-#   accept INPUT              0 to convert; 1 to skip, with the cause in SKIP_REASON
+#   accept INPUT              0 to convert; 1 to skip, with the cause in SKIP_REASON (none: no message)
 #   plan INPUT                sets TARGET_NAME (the wanted file name) and FFMPEG_ARGS (the
 #                             options between input and output); may set INPUT_ARGS (before
 #                             the input), NOTE (added to the message) and BP_ACTION
@@ -347,11 +347,20 @@ _bp_notify() {
   "$NOTIFY" "$BP_NOTIFY_TITLE" "$1" || true
 }
 
+# container_of NAME: the extension by which ffmpeg picks the container; .mkv without one.
+container_of() {
+  local ext="${1##*.}"
+  if [[ "$ext" == "$1" ]]; then
+    ext="mkv"
+  fi
+  echo "$ext"
+}
+
 # Convert one file of the queue and tell how it went. Never fails.
 _bp_convert() {
   local input="$1"
   local base="${input##*/}"
-  local dir ext tmp name
+  local dir tmp name
   dir="$(dirname "$input")"
 
   INPUT_ARGS=()
@@ -360,13 +369,8 @@ _bp_convert() {
   plan "$input"
   batch_progress_tick 0 1
 
-  # ffmpeg picks the container by the extension.
-  ext="${TARGET_NAME##*.}"
-  if [[ "$ext" == "$TARGET_NAME" ]]; then
-    ext="mkv"
-  fi
-
-  if ! tmp="$(mktemp --tmpdir="$dir" ".${base%.*}.XXXXXX.$ext")"; then
+  # Not named after the input: that name can be too long already.
+  if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
     _bp_notify "Conversion failed: $base (cannot write to its folder)"
     return 0
   fi
@@ -419,7 +423,10 @@ run_batch() {
 
     SKIP_REASON=""
     if ! accept "$input"; then
-      _bp_notify "Skipped: ${input##*/} ($SKIP_REASON)"
+      # No reason: the user has just declined it.
+      if [[ -n "$SKIP_REASON" ]]; then
+        _bp_notify "Skipped: ${input##*/} ($SKIP_REASON)"
+      fi
       continue
     fi
     queue+=("$input")
