@@ -55,6 +55,7 @@ check "subfolder untouched" yes "$(exists "$DEST/sub/kept")"
 rm "$COPY"/scripts/*
 install_from "$COPY" && fail "install.sh without scripts ended with 0"
 check "no source: scripts kept" yes "$(exists "$DEST/audio2wav")"
+check "no source: menu still works" 0 "$(grep -c /path/to/scripts "$MENU")"
 
 # The second answer allows removing the empty menu folder.
 printf 'y\ny\n' | bash "$REPO_DIR/uninstall.sh" >"$SANDBOX/out.log" 2>&1 || fail "uninstall.sh ended with $?"

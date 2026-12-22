@@ -152,6 +152,19 @@ fi
 echo
 echo "Installing Dolphin service menus..."
 
+# Every script of the repository; the release tool is for maintainers only.
+script_files=()
+for source_file in "$SCRIPT_DIR"/scripts/*; do
+    if [ -f "$source_file" ] && [ "${source_file##*/}" != "release-notes.sh" ]; then
+        script_files+=("${source_file##*/}")
+    fi
+done
+
+if [ ${#script_files[@]} -eq 0 ]; then
+    echo "Error: No scripts found in $SCRIPT_DIR/scripts"
+    exit 1
+fi
+
 # Create service menu directory
 mkdir -p "$SERVICE_DIR"
 
@@ -167,19 +180,6 @@ fi
 
 echo
 echo "Installing conversion scripts..."
-
-# Every script of the repository; the release tool is for maintainers only.
-script_files=()
-for source_file in "$SCRIPT_DIR"/scripts/*; do
-    if [ -f "$source_file" ] && [ "${source_file##*/}" != "release-notes.sh" ]; then
-        script_files+=("${source_file##*/}")
-    fi
-done
-
-if [ ${#script_files[@]} -eq 0 ]; then
-    echo "Error: No scripts found in $SCRIPT_DIR/scripts"
-    exit 1
-fi
 
 # Create scripts directory
 mkdir -p "$SCRIPT_DEST_DIR"
