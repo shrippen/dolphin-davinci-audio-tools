@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Service
 MimeType=video/*;audio/*;
-Actions=audio2flacReplace;audio2flacNew;audio2wavReplace;audio2wavFile;audio2aacReplace;audio2aacNew;toDavinciResolveReplace;toDavinciResolveMov;
+Actions=audio2flacReplace;audio2flacNew;audio2wavReplace;audio2wavFile;audio2aacReplace;audio2aacNew;toDavinciResolveReplace;toDavinciResolveMov;videoToMp4;
 X-KDE-Submenu=Davinci Resolve Conversions
 X-KDE-Priority=TopLevel
 Name=Davinci Resolve Conversions
@@ -46,3 +46,8 @@ Exec=/path/to/scripts/dnx replace %F
 Name=Convert to DNxHD/DNxHR (.mov)
 Icon=video-x-generic
 Exec=/path/to/scripts/dnx new %F
+
+[Desktop Action videoToMp4]
+Name=Convert to MP4 for upload (H.264/AAC, new file)
+Icon=video-x-generic
+Exec=/path/to/scripts/mp4 %F
