@@ -139,6 +139,7 @@ The tool automatically selects the best container format for optimal compatibili
 - **FLAC Conversions**: Video → `.mkv`; audio-only → `.flac`
 - **DNxHD/DNxHR Conversions**: Creates .mov files for professional standards (required by DNx codecs)
 - **AAC Conversions**: Video → same container (replace) or `.mp4`/`.mov` (new file); audio-only → `.m4a`
+- **MP4 for upload**: `.mp4`
 - **WAV Conversions**: Audio-only → `.wav`; video proxies → PCM in original container
 
 **File Extension Changes**:
@@ -173,19 +174,20 @@ All conversions include:
 
 ### Audio Codecs
 - **FLAC**: Lossless audio, ideal for archival and professional editing
-- **AAC**: High-quality compressed audio (192kb/s, 48kHz, stereo)
+- **AAC**: High-quality compressed audio (48kHz; 192kb/s, in an MP4 for upload 320kb/s)
 - **Sample Rate**: All conversions use 48kHz for professional video compatibility
 
 ### Video Codecs
 - **DNxHD**: Intra-frame codec for 1920×1080 content (industry standard)
 - **DNxHR SQ**: Scalable codec for any other size (720p, portrait, 4K, 8K, etc.)
-- **Compression**: Intra-frame for frame-by-frame editing precision
-- **Color Space**: YUV 4:2:2 for professional color grading
+- **Compression** (DNx): Intra-frame for frame-by-frame editing precision
+- **Color Space** (DNx): YUV 4:2:2 for professional color grading
+- **H.264**: For upload only, YUV 4:2:0, 8 bit
 
 ### Container Formats
 - **.mov**: Professional container for DNxHD/HR (recommended for Davinci Resolve)
 - **.mkv**: Open container for audio conversions
-- **.mp4**: Standard container for new AAC files
+- **.mp4**: Standard container for new AAC files and for upload (H.264/AAC)
 
 ## Supported File Types
 
@@ -194,7 +196,7 @@ All conversions include:
 - **Audio**: All formats supported by FFmpeg (.aac, .flac, .wav, .mp3, etc.)
 
 ### Output Formats
-- **Video**: .mov (DNxHD/HR), .mkv (FLAC in video)
+- **Video**: .mov (DNxHD/HR), .mkv (FLAC in video), .mp4 (H.264/AAC)
 - **Audio**: .flac, .wav, .m4a (AAC), the original container or .mkv/.mp4/.mov (AAC in video)
 
 ## Examples

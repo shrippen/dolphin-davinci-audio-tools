@@ -272,6 +272,12 @@ rate_from_times() {
     }'
 }
 
+is_rgb() {
+    local pixels
+    pixels=$(ffprobe -v error -select_streams v:0 -show_entries stream=pix_fmt -of csv=p=0 "$1" 2>/dev/null)
+    [[ "$pixels" =~ rgb|bgr|gbr|pal8 ]]
+}
+
 detect_video_codec() {
     local input_file="$1"
     local video_codec
