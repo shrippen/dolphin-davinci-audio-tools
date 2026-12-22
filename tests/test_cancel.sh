@@ -17,6 +17,9 @@ export SLOW_PID="$SANDBOX/pid"
 
 LENGTH_SEC=20
 
+export TMPDIR="$SANDBOX/tmp"
+mkdir "$TMPDIR"
+
 make_two() {
   rm -rf "${MEDIA:?}"/*
   : >"$STUB_LOG"
@@ -56,6 +59,20 @@ kill "$script_pid"
 wait "$script_pid" 2>/dev/null
 check "ended: files" "a.wav|b.wav" "$(media_files)"
 check "ended: ffmpeg ended" "" "$(ps -o pid= -p "$(cat "$SLOW_PID")")"
+
+check "ended: no error file" "" "$(ls -A "$TMPDIR")"
+
+# A file that failed is not counted as done.
+make_two 1
+FAILING="$SANDBOX/failing-ffmpeg"
+cat >"$FAILING" <<'STUB'
+#!/usr/bin/env bash
+[[ " $* " == *" -progress "* ]] && exit 1
+exec ffmpeg "$@"
+STUB
+chmod +x "$FAILING"
+QDBUS_CANCEL_ON="notify.*failed: a.wav" FFMPEG="$FAILING" run_script "flac new" "$MEDIA/a.wav" "$MEDIA/b.wav"
+check "after a failure: told" 1 "$(grep -c 'notify.*Cancelled (0 of 2' "$STUB_LOG")"
 
 # Not pressed.
 make_two 1
