@@ -91,6 +91,20 @@ rm "$MEDIA/part.ts"
 run_script "wav file" "$MEDIA/joined.ts"
 check "wav file, joined recordings: seconds" 3 "$(probe "$MEDIA/joined.wav" stream=duration a | cut -d. -f1)"
 
+# The sound changes its rate or its channels in the middle: ffmpeg would drop a part.
+for second in "-ar 44100" "-ac 2"; do
+  rm -rf "${MEDIA:?}"/*
+  : >"$STUB_LOG"
+  make_media 1.ts -f lavfi -i "sine=d=5:r=48000" -f lavfi -i "sine=d=2:r=48000" -map 0 -map 1 -c:a aac
+  # shellcheck disable=SC2086 # two words
+  make_media 2.ts -f lavfi -i "sine=d=2:r=48000" -f lavfi -i "sine=d=2:r=48000" -map 0 -map 1 -c:a aac $second
+  cat "$MEDIA/1.ts" "$MEDIA/2.ts" >"$MEDIA/joined.ts"
+  rm "$MEDIA/1.ts" "$MEDIA/2.ts"
+  run_script "wav file" "$MEDIA/joined.ts"
+  check "wav file, second part $second: files" "joined.ts" "$(media_files)"
+  check "wav file, second part $second: told" 1 "$(grep -c 'notify.*Skipped: joined.ts (its sound changes' "$STUB_LOG")"
+done
+
 # make_mono COUNT: one mono track per channel
 make_mono() {
   local maps=() index

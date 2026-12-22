@@ -7,6 +7,7 @@
 #   plan INPUT                sets TARGET_NAME (the wanted file name) and FFMPEG_ARGS (the
 #                             options between input and output); may set INPUT_ARGS (before
 #                             the input), NOTE (added to the message) and BP_ACTION
+#                             1 to skip after all, as accept, where only a long look tells
 #   deliver INPUT TMP NAME    puts the result in place, prints the name it got
 #
 # Note: callers often set IFS=$'\n\t'. This library must not rely on
@@ -366,7 +367,10 @@ _bp_convert() {
   INPUT_ARGS=()
   FFMPEG_ARGS=()
   NOTE=""
-  plan "$input"
+  if ! plan "$input"; then
+    _bp_notify "Skipped: $base ($SKIP_REASON)"
+    return 0
+  fi
   batch_progress_tick 0 1
 
   # Not named after the input: that name can be too long already.

@@ -65,10 +65,25 @@ for script in "dnx replace" "dnx new"; do
     -enc_time_base 1/90000 -video_track_timescale 90000)
   interlaced=(-f lavfi -i "testsrc2=s=1920x1080:r=30:d=9" -bf 0
     -vf "select='lt(n,90)+not(mod(n,3))',setfield=tff" -fps_mode vfr -flags +ildct+ilme -x264-params tff=1)
-  for kind in uneven interlaced; do
+  # Files that name only a slow rate: one that starts slowly (24, then 30; only the start is
+  # looked at), and a variable one copied into .mkv (only the average is named).
+  slow_start=(-f lavfi -i "testsrc2=s=1920x1080:r=120:d=12" -bf 0
+    -vf "select='lt(n,720)*not(mod(n,5))+gte(n,720)*not(mod(n,4))'" -fps_mode vfr)
+  copied=(-f lavfi -i "testsrc2=s=1920x1080:r=30:d=9" -bf 0
+    -vf "select='lt(n,90)+not(mod(n,3))'" -fps_mode vfr)
+  for kind in uneven interlaced slow_start copied; do
     declare -n args="$kind"
-    convert "$script" "a.mp4" "${args[@]}"
+    rm -rf "${MEDIA:?}"/*
     make_media "source.mp4" "${args[@]}" -pix_fmt yuv420p -c:v libx264
+    name="a.mp4"
+    if [[ "$kind" == copied ]]; then
+      name="a.mkv"
+    fi
+    ffmpeg -nostdin -v error -i "$MEDIA/source.mp4" -c copy "$MEDIA/$name"
+    if [[ "$kind" == uneven ]]; then
+      cp "$MEDIA/source.mp4" "$MEDIA/$name"
+    fi
+    run_script "$script" "$MEDIA/$name"
     if [[ "$kind" == uneven ]]; then
       check "$script uneven: r_frame_rate of the source" "90000/1" "$(video "$MEDIA/source.mp4" r_frame_rate)"
     fi
@@ -77,5 +92,12 @@ for script in "dnx replace" "dnx new"; do
     check "$script $kind: every picture kept" "$(pictures "$MEDIA/source.mp4")" "$(pictures "$MEDIA/a.mov")"
   done
 done
+
+# Joined recordings: the times start again, the rate does not double.
+rm -rf "${MEDIA:?}"/*
+make_media part.ts -f lavfi -i "testsrc2=s=320x240:r=25:d=3" -pix_fmt yuv420p -c:v libx264
+cat "$MEDIA/part.ts" "$MEDIA/part.ts" >"$MEDIA/joined.ts"
+source "$SCRIPTS/lib_media_helpers.sh"
+check "joined: rate" "25/1" "$(video_frame_rate "$MEDIA/joined.ts")"
 
 finish
