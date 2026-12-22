@@ -51,7 +51,38 @@ check "audio2wav, two tracks: channels, length" "3,2.000000" "$(probe "$MEDIA/re
 check "audio2wav, two tracks: no surround" "unknown" "$(probe "$MEDIA/rec.wav" stream=channel_layout a)"
 check "audio2wav, two tracks: order" "500 1000 2000" \
   "$(zero_crossings "$MEDIA/rec.wav" 0) $(zero_crossings "$MEDIA/rec.wav" 1) $(zero_crossings "$MEDIA/rec.wav" 2)"
-check "audio2wav, two tracks: told" 1 "$(grep -c '2 tracks as 3 channels' "$STUB_LOG")"
+check "audio2wav, two tracks: told" 1 "$(grep -c '2 tracks.* 3 channels' "$STUB_LOG")"
+
+# ffprobe names a too short duration where the time starts again, as in joined recordings.
+rm -rf "${MEDIA:?}"/*
+make_media part.ts "${TRACKS[@]}" -map 0 -map 1 -c:a aac
+cat "$MEDIA/part.ts" "$MEDIA/part.ts" "$MEDIA/part.ts" >"$MEDIA/joined.ts"
+rm "$MEDIA/part.ts"
+run_script audio2wav "$MEDIA/joined.ts"
+check "audio2wav, joined recordings: seconds" 3 "$(probe "$MEDIA/joined.wav" stream=duration a | cut -d. -f1)"
+
+# make_mono COUNT: one mono track per channel
+make_mono() {
+  local maps=() index
+  for ((index = 0; index < $1; index++)); do
+    maps+=(-map 0)
+  done
+  rm -rf "${MEDIA:?}"/*
+  : >"$STUB_LOG"
+  make_media many.mka -f lavfi -i "sine=d=1" "${maps[@]}" -c:a flac
+}
+
+# Numbers of channels without a name of their own, and the most ffmpeg can merge.
+for count in 9 63; do
+  make_mono "$count"
+  run_script audio2wav "$MEDIA/many.mka"
+  check "audio2wav, $count tracks: channels" "$count" "$(probe "$MEDIA/many.wav" stream=channels a)"
+done
+
+make_mono 64
+run_script audio2wav "$MEDIA/many.mka"
+check "audio2wav, 64 tracks: files" "many.mka" "$(media_files)"
+check "audio2wav, 64 tracks: told" 1 "$(grep -c 'Skipped: many.mka (64 channels' "$STUB_LOG")"
 
 # A track that cannot be read would be missing: nothing is replaced.
 rm -rf "${MEDIA:?}"/*
