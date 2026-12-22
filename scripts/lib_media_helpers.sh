@@ -37,6 +37,103 @@ has_audio_streams() {
     [[ $(detect_audio_streams "$1") != "none" ]]
 }
 
+# By index, because ffprobe names the streams of a .ts twice (program and file).
+count_audio_tracks() {
+    ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null \
+        | grep -o '[0-9]*' | sort -u | wc -l
+}
+
+# set_audio_maps FILE: fills AUDIO_MAPS with a -map for every track ffmpeg can decode and
+# counts the others in UNREADABLE_TRACKS, e.g. the spatial sound of an iPhone (apac).
+set_audio_maps() {
+    local count index
+    count=$(count_audio_tracks "$1")
+    AUDIO_MAPS=()
+    UNREADABLE_TRACKS=0
+
+    for ((index = 0; index < count; index++)); do
+        if "$FFMPEG" -nostdin -v quiet -i "$1" -map "0:a:$index" -t 0.1 -f null - >/dev/null 2>&1; then
+            AUDIO_MAPS+=(-map "0:a:$index")
+        else
+            UNREADABLE_TRACKS=$((UNREADABLE_TRACKS + 1))
+        fi
+    done
+}
+
+# has_all_tracks ORIGINAL RESULT: ffmpeg can report success and still lose the sound, e.g.
+# PCM in .ts.
+has_all_tracks() {
+    [[ $(count_audio_tracks "$1") -eq $(count_audio_tracks "$2") ]]
+}
+
+count_audio_channels() {
+    ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
+        | sed 's/,*$//' | sort -u | awk -F, 'NF { sum += $2 } END { print sum + 0 }'
+}
+
+# has_all_channels ORIGINAL RESULT: also as long as the longest track of set_polywav_args.
+has_all_channels() {
+    local samples
+    samples=$(ffprobe -v error -select_streams a:0 -show_entries stream=duration_ts -of csv=p=0 "$2" 2>/dev/null)
+
+    [[ $(count_audio_channels "$1") -eq $(count_audio_channels "$2") && "$samples" -ge "$POLYWAV_SAMPLES" ]]
+}
+
+# discrete_channels COUNT: a filter that keeps the first COUNT channels and takes their names
+# off, so that none is reordered or read as surround, e.g. 2 -> channelmap=0|1:2C
+discrete_channels() {
+    local map=0 channel
+    for ((channel = 1; channel < $1; channel++)); do
+        map+="|$channel"
+    done
+    echo "channelmap=$map:${1}C"
+}
+
+# At 48 kHz, gaps filled, so that every track starts and runs as in the original.
+POLYWAV_SOUND="aresample=48000:async=1:first_pts=0"
+
+# ffmpeg merges at most this many.
+MAX_POLYWAV_CHANNELS=64
+
+# measure_tracks FILE: "COUNT SAMPLES", the number of tracks and the length of the longest.
+# Decodes the sound to count them: the duration ffprobe names can be missing or too short. A
+# track that changes its rate or channels in the middle is counted once for each part.
+measure_tracks() {
+    "$FFMPEG" -nostdin -hide_banner -nostats -i "$1" -map 0:a \
+        -af "$POLYWAV_SOUND,astats=measure_perchannel=none:measure_overall=Number_of_samples" -f null - 2>&1 \
+        | awk '/Number of samples:/ { count++; if ($NF > longest) { longest = $NF } }
+            END { print count + 0, longest + 0 }'
+}
+
+# set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
+# after channel, which is how a recorder and Resolve keep several tracks in a .wav. The
+# merge stops with the shortest track, so all get silence up to the longest:
+#   track 1 (mono)    ████░░ ─┐
+#                             ├─ channels 1 | 2 | 3
+#   track 2 (stereo)  ██████ ─┘
+# POLYWAV_SAMPLES is the length the result must have. Fails where a track changes in the
+# middle: ffmpeg then starts the merge anew and drops what it holds back.
+set_polywav_args() {
+    local filter="" labels="" count=0 total=0 channels parts
+    IFS=' ' read -r parts POLYWAV_SAMPLES < <(measure_tracks "$1")
+    if [[ "$parts" -gt $(count_audio_tracks "$1") ]]; then
+        return 1
+    fi
+
+    while read -r channels; do
+        filter+="[0:a:$count]$POLYWAV_SOUND,$(discrete_channels "$channels"),apad=whole_len=$POLYWAV_SAMPLES[t$count];"
+        labels+="[t$count]"
+        count=$((count + 1))
+        total=$((total + channels))
+    done < <(ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
+        | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2)
+
+    filter+="${labels}amerge=inputs=$count,$(discrete_channels "$total")[poly]"
+
+    # RF64 only above 4 GB, which many channels reach within hours.
+    POLYWAV_ARGS=(-filter_complex "$filter" -map "[poly]" -rf64 auto)
+}
+
 has_aac_audio() {
     local input_file="$1"
     local audio_streams
