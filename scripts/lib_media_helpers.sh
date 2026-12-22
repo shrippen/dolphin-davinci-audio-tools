@@ -75,38 +75,45 @@ has_all_channels() {
     [[ $(count_audio_channels "$1") -eq $(count_audio_channels "$2") ]]
 }
 
-# discrete_channels COUNT: a filter that takes the names off the channels, so that none is
-# reordered or read as surround, e.g. 2 -> pan=2C|c0=c0|c1=c1
+# discrete_channels COUNT: a filter that keeps the first COUNT channels and takes their names
+# off, so that none is reordered or read as surround, e.g. 2 -> channelmap=0|1:2C
 discrete_channels() {
-    local filter="pan=${1}C" channel
-    for ((channel = 0; channel < $1; channel++)); do
-        filter+="|c$channel=c$channel"
+    local map=0 channel
+    for ((channel = 1; channel < $1; channel++)); do
+        map+="|$channel"
     done
-    echo "$filter"
+    echo "channelmap=$map:${1}C"
 }
+
+# ffmpeg merges at most 64 channels; one is needed for the length.
+MAX_POLYWAV_CHANNELS=63
 
 # set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
 # after channel, which is how a recorder and Resolve keep several tracks in a .wav.
 #   track 1 (mono) ──────┐
 #                        ├─ channels 1 | 2 | 3
 #   track 2 (stereo) ────┘
-# Short tracks get silence at the end: the merge stops with the shortest one.
+# The merge stops with the shortest track. So each gets endless silence at its end, and a
+# mix of all, which is as long as the longest, is merged as a last channel and dropped. The
+# duration ffprobe names is no help: it can be missing or too short.
 set_polywav_args() {
-    local filter="" labels="" count=0 total=0 channels length
+    local filter="" labels="" mixes="" count=0 total=0 channels
 
     while read -r channels; do
-        filter+="[0:a:$count]aresample=48000:async=1:first_pts=0,$(discrete_channels "$channels"),apad[t$count];"
+        filter+="[0:a:$count]aresample=48000:async=1:first_pts=0,asplit[s$count][l$count];"
+        filter+="[s$count]$(discrete_channels "$channels"),apad[t$count];[l$count]pan=mono|c0=c0[m$count];"
         labels+="[t$count]"
+        mixes+="[m$count]"
         count=$((count + 1))
         total=$((total + channels))
     done < <(ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
         | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2)
 
-    length=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
-    filter+="${labels}amerge=inputs=$count,$(discrete_channels "$total")[poly]"
+    filter+="${mixes}amix=inputs=$count:duration=longest[length];"
+    filter+="${labels}[length]amerge=inputs=$((count + 1)),$(discrete_channels "$total")[poly]"
 
     # RF64 only above 4 GB, which many channels reach within hours.
-    POLYWAV_ARGS=(-filter_complex "$filter" -map "[poly]" -t "$length" -rf64 auto)
+    POLYWAV_ARGS=(-filter_complex "$filter" -map "[poly]" -rf64 auto)
 }
 
 has_aac_audio() {
@@ -173,20 +180,24 @@ is_audio_only() {
     has_audio_streams "$1" && ! has_video_streams "$1"
 }
 
+# Rates to choose from where the file does not name a usable one.
+USUAL_FRAME_RATES="24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 100 120000/1001 120 240"
+
 # The rate to convert a video at, as a fraction, e.g. 30000/1001. A constant rate stays. A
 # variable one (phones) becomes its fastest rate, r_frame_rate, so that no picture is lost.
-# Where that is no usual rate (it can read 90000/1) or counts the half pictures of an
-# interlaced video, the next usual rate from the average up is taken.
+# That is no usual rate in some files (90000/1), and may count the half pictures of an
+# interlaced one (50 for 25): there the times of the pictures decide.
 video_frame_rate() {
     local input_file="$1"
-    local probe real average field_order
+    local probe real average field_order rate
     probe=$(ffprobe -v error -select_streams v:0 \
         -show_entries stream=r_frame_rate,avg_frame_rate,field_order -of default=nw=1 "$input_file" 2>/dev/null)
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
     field_order=$(sed -n '/^field_order=/{s///p;q}' <<<"$probe")
 
-    awk -v real="$real" -v average="$average" -v field_order="$field_order" '
+    rate=$(awk -v real="$real" -v average="$average" -v field_order="$field_order" \
+        -v usual="$USUAL_FRAME_RATES" '
     function value(rate,   part) {
         split(rate "/1", part, "/")
         return part[2] == 0 ? 0 : part[1] / part[2]
@@ -196,15 +207,56 @@ video_frame_rate() {
         a = value(average)
         if (a == 0 || (r >= 0.99 * a && r <= 1.01 * a)) { print real; exit }
 
-        count = split("24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 120", usual, " ")
         interlaced = field_order ~ /^(tt|bb|tb|bt)$/
+        count = split(usual, rates, " ")
         for (i = 1; i <= count; i++) {
-            if (!interlaced && r == value(usual[i])) { print real; exit }
+            if (interlaced && r == 2 * value(rates[i])) { exit }
         }
         for (i = 1; i <= count; i++) {
-            if (value(usual[i]) >= 0.99 * a) { print usual[i]; exit }
+            if (r == value(rates[i])) { print real; exit }
         }
-        print average
+    }')
+    echo "${rate:-$(rate_from_times "$input_file" "$average")}"
+}
+
+# rate_from_times FILE AVERAGE: the usual rate nearest to the average, else the lowest one
+# above it, that has a place for every picture. Reads the whole file, but decodes nothing.
+rate_from_times() {
+    ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
+        | grep '^[-0-9]' | sort -n | awk -v average="$2" -v usual="$USUAL_FRAME_RATES" '
+    function value(rate,   part) {
+        split(rate "/1", part, "/")
+        return part[1] / part[2]
+    }
+    function distance(rate) {
+        return rate > a ? rate - a : a - rate
+    }
+    # ffmpeg shows each picture at least once, so a fast stretch falls behind; it drops one
+    # that comes more than about one and a half places late.
+    function keeps_all(rate,   n, place, next_place) {
+        for (n = 1; n <= NR; n++) {
+            place = (time[n] - time[1]) * rate
+            if (place < next_place - 1.5) { return 0 }
+            next_place = (place > next_place ? int(place + 0.5) : next_place) + 1
+        }
+        return 1
+    }
+    { time[NR] = $1 }
+    END {
+        a = value(average)
+        count = split(usual, rates, " ")
+        nearest = 1
+        for (i = 2; i <= count; i++) {
+            if (distance(value(rates[i])) < distance(value(rates[nearest]))) { nearest = i }
+        }
+        if (distance(value(rates[nearest])) <= 0.01 * a && keeps_all(value(rates[nearest]))) {
+            print rates[nearest]
+            exit
+        }
+        for (i = 1; i <= count; i++) {
+            if (value(rates[i]) >= a && keeps_all(value(rates[i]))) { print rates[i]; exit }
+        }
+        print (a > value(rates[count]) ? average : rates[count])
     }'
 }
 
