@@ -48,6 +48,14 @@ check "RGB: colours named" "tv,bt709" "$(probe "$MEDIA/rgb.mp4" stream=color_ran
 luma="$(ffmpeg -nostdin -v error -i "$MEDIA/rgb.mp4" -frames:v 1 -f rawvideo - 2>/dev/null | head -c 1 | od -An -tu1)"
 check "RGB: brightness ($luma)" 1 "$((luma >= 71 && luma <= 75))"
 
+# HDR in RGB keeps the names of its curve and primaries: neither is converted.
+rm -rf "${MEDIA:?}"/*
+make_media hdr.mkv -f lavfi -i "color=0xC02020:s=320x240:r=25:d=0.2" -c:v libx264rgb -pix_fmt rgb24 \
+  -color_primaries bt2020 -color_trc smpte2084
+run_script mp4 "$MEDIA/hdr.mkv"
+check "HDR in RGB: names kept" "bt709,smpte2084,bt2020" \
+  "$(probe "$MEDIA/hdr.mp4" stream=color_space,color_transfer,color_primaries v)"
+
 # The only sound cannot be read: no silent .mp4.
 rm -rf "${MEDIA:?}"/*
 make_media only.mp4 -f lavfi -i "testsrc2=s=320x240:d=1" -f lavfi -i "sine=d=1" -c:v libx264 -c:a aac
