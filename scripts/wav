@@ -88,7 +88,7 @@ plan() {
   fi
 
   TARGET_NAME="$base"
-  set_subtitle_args "$1" "${base##*.}"
+  set_subtitle_args "$1" "$(container_of "$base")"
   FFMPEG_ARGS=(
     -map 0:v:0 -map 0:a -map "0:s?" -map "0:t?"
     -c:v copy "${WAV_ARGS[@]}" "${SUBTITLE_ARGS[@]}"

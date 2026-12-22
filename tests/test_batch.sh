@@ -36,6 +36,39 @@ make_media b.mov "${VIDEO[@]}"
 NOTIFY=false run_script "flac new" "$MEDIA/a.mov" "$MEDIA/b.mov"
 check "failing notification: files" "a.mov|b.mkv|b.mov" "$(media_files)"
 
+# Names that are no easy template for a temporary file; without an extension it is an .mkv.
+SUBTITLES="$SANDBOX/subtitles.srt"
+printf '1\n00:00:00,000 --> 00:00:01,000\nHello\n' >"$SUBTITLES"
+long="$(printf 'n%.0s' {1..245})"
+for name in cam.MXF noext "$long.mov"; do
+  rm -rf "${MEDIA:?}"/*
+  make_media in.mov "${VIDEO[@]:0:8}" -i "$SUBTITLES" "${VIDEO[@]:8}" -c:s mov_text
+  mv "$MEDIA/in.mov" "$MEDIA/$name"
+  : >"$STUB_LOG"
+  if [[ "$name" == cam.MXF ]]; then
+    ffmpeg -nostdin -v error -y -i "$MEDIA/$name" -map 0:v -map 0:a -c:v mpeg2video -c:a pcm_s16le -ar 48000 "$SANDBOX/cam.mxf"
+    mv "$SANDBOX/cam.mxf" "$MEDIA/$name"
+  fi
+  run_script "wav container" "$MEDIA/$name"
+  check "${name:0:9}: replaced" 1 "$(grep -c 'notify.*Replaced' "$STUB_LOG")"
+  check "${name:0:9}: nothing left over" "$name" "$(ls -A "$MEDIA")"
+done
+
+rm -rf "${MEDIA:?}"/*
+newline="c.mov"$'\n'
+make_media c.mov "${VIDEO[@]}"
+mv "$MEDIA/c.mov" "$MEDIA/$newline"
+run_script "wav container" "$MEDIA/$newline"
+check "line break at the end: nothing hidden left over" "" "$(find "$MEDIA" -name '.*' -type f)"
+
+# Whoever has just declined is not told again for each file.
+rm -rf "${MEDIA:?}"/*
+: >"$STUB_LOG"
+make_media a.m4a -f lavfi -i "sine=d=1"
+make_media b.m4a -f lavfi -i "sine=d=1"
+KDIALOG_ANSWER=1 run_script "aac replace" "$MEDIA/a.m4a" "$MEDIA/b.m4a"
+check "AAC again declined: no notification" 0 "$(grep -c '^notify' "$STUB_LOG")"
+
 for script in flac wav aac dnx; do
   "$SCRIPTS/$script" nonsense "$MEDIA/b.mov" 2>/dev/null
   check "$script without a known choice: status" 2 "$?"

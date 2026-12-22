@@ -42,6 +42,8 @@ ask_reencode() {
 $list
 Re-encode anyway (e.g. to fix profile or muxer issues)?"; then
     REENCODE=yes
+  else
+    REENCODE=declined
   fi
 }
 
@@ -58,8 +60,10 @@ accept() {
     return 1
   fi
 
-  if [[ "$REENCODE" == no ]] && has_aac_audio "$1"; then
-    SKIP_REASON="already AAC"
+  if [[ "$REENCODE" != yes ]] && has_aac_audio "$1"; then
+    if [[ "$REENCODE" == no ]]; then
+      SKIP_REASON="already AAC"
+    fi
     return 1
   fi
 
