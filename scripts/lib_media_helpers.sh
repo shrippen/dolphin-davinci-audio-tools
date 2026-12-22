@@ -68,32 +68,24 @@ USUAL_FRAME_RATES="24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 100 120000
 VARIABLE_FRAME_RATE=30
 
 # picture_times FILE: the time of each picture in seconds, in order. Reads the whole file, but
-# decodes nothing. Where recordings were joined the time starts again; it goes on here.
+# decodes nothing. Where recordings were joined the time starts again; it goes on here. Nothing
+# where many pictures have no time (.avi with B-frames, raw video).
 picture_times() {
     ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
         | awk '
-        !/^[-0-9]/ { next }
+        !/^[-0-9]/ { missing++; next }
         $1 + offset < last - 2 { offset = last - $1 + 0.04 }
-        { time = $1 + offset; printf "%.6f\n", time }
-        time > last { last = time }' \
+        { times[++count] = $1 + offset }
+        times[count] > last { last = times[count] }
+        END {
+            if (missing > 0.05 * NR) { exit }
+            for (i = 1; i <= count; i++) { printf "%.6f\n", times[i] }
+        }' \
         | sort -n
 }
 
-# The rate to convert a video at, as a fraction, e.g. 30000/1001. The times of the pictures
-# decide; what the file names can be the rate of its start, an average or nonsense (90000/1).
-#   constant   its own rate
-#   variable   (phones) 30, or the lowest usual rate above that drops about 1 % of the
-#              pictures at most. A few come at the same time in some files, no rate has room for them.
-video_frame_rate() {
-    local input_file="$1"
-    local probe real average
-    probe=$(ffprobe -v error -select_streams v:0 \
-        -show_entries stream=r_frame_rate,avg_frame_rate -of default=nw=1 "$input_file" 2>/dev/null)
-    real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
-    average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
-
-    picture_times "$input_file" | awk -v real="$real" -v average="$average" -v usual="$USUAL_FRAME_RATES" \
-        -v least="$VARIABLE_FRAME_RATE" '
+# For awk, on the times of the pictures in time[1..NR].
+RATE_FUNCTIONS='
     function value(rate,   part) {
         split(rate "/1", part, "/")
         return part[2] == 0 ? 0 : part[1] / part[2]
@@ -111,13 +103,24 @@ video_frame_rate() {
         }
         return count + 0
     }
-    # Nearly all pictures follow each other at this rate; a recorder may stall now and then.
-    function is_constant(rate,   n, step, count) {
+    # The pictures follow each other at this rate, but for a pause or a stall of a few. A
+    # longer stretch at another rate is none. Sets "pace", the exact rate between them. Files
+    # that count in milliseconds are off by up to one.
+    function is_constant(rate,   n, step, sum, on, off, run) {
         for (n = 2; n <= NR; n++) {
-            step = (time[n] - time[n - 1]) * rate
-            if (step > 0.75 && step < 1.25) { count++ }
+            step = time[n] - time[n - 1]
+            if (step * rate > 0.9 - 0.0011 * rate && step * rate < 1.1 + 0.0011 * rate) {
+                on++
+                sum += step
+                run = 0
+                continue
+            }
+            off++
+            if (++run > 5) { return 0 }
         }
-        return count >= 0.95 * (NR - 1)
+        if (off > 0.05 * NR || dropped(rate) > 2 * off) { return 0 }
+        pace = on / sum
+        return 1
     }
     # Every picture is less than one place away from where a constant rate has it.
     function is_steady(rate,   n, off) {
@@ -127,14 +130,44 @@ video_frame_rate() {
         }
         return 1
     }
+'
+
+# The rate to convert a video at, as a fraction, e.g. 30000/1001. The times of the pictures
+# decide; what the file names can be the rate of its start, an average or nonsense (90000/1).
+#   constant   its own rate
+#   variable   (phones) 30, or the lowest usual rate above that drops about 1 % of the
+#              pictures at most. Where a few come at once, no rate has room for them.
+video_frame_rate() {
+    local input_file="$1"
+    local probe real average
+    probe=$(ffprobe -v error -select_streams v:0 \
+        -show_entries stream=r_frame_rate,avg_frame_rate -of default=nw=1 "$input_file" 2>/dev/null)
+    real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
+    average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
+
+    picture_times "$input_file" | awk -v real="$real" -v average="$average" -v usual="$USUAL_FRAME_RATES" \
+        -v least="$VARIABLE_FRAME_RATE" "$RATE_FUNCTIONS"'
     { time[NR] = $1 }
     END {
         r = value(real)
         a = (NR > 1 && time[NR] > time[1] ? (NR - 1) / (time[NR] - time[1]) : value(average))
-        if (a == 0 || NR < 2) { print real; exit }
-        if (is_constant(r) && dropped(r) <= NR / 100) { print real; exit }
+        # Without times. The average of raw video is always 25; r_frame_rate loses no picture,
+        # though it is twice the rate in raw H.264.
+        if (NR < 2) { print (r > 0 ? real : average); exit }
 
+        # .mkv can name a rate next to the usual one, e.g. 19001/317 for 59.94.
         count = split(usual, rates, " ")
+        if (r > 0 && is_constant(r)) {
+            for (i = 1; i <= count; i++) {
+                if (r == value(rates[i])) { print real; exit }
+                gap = pace - value(rates[i])
+                gap = (gap < 0 ? -gap : gap) / pace
+                if (gap < 0.002 && (!best || gap < best_gap)) { best = rates[i]; best_gap = gap }
+            }
+            print (best ? best : real)
+            exit
+        }
+
         for (i = 1; i <= count; i++) {
             if (is_near(value(rates[i]), a) && is_steady(value(rates[i]))) { steady = rates[i] }
         }

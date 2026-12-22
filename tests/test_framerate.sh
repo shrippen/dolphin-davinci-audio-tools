@@ -134,4 +134,20 @@ check "stall: rate" "30" "$(rate_of a.mp4 "$SMALL:r=30:d=13" -vf "$stall" -fps_m
 faster="select='lt(n,360)*not(mod(n,2))+gte(n,360)'"
 check "30, then 60: rate" "60" "$(rate_of a.mp4 "$SMALL:r=60:d=12" -vf "$faster" -fps_mode vfr | sed 's|60000/1001|60|')"
 
+# A short faster stretch is no stall: 24, 2 s with 30, 24.
+stretch="select='(lt(n,3600)+gte(n,3840))*not(mod(n,5))+gte(n,3600)*lt(n,3840)*not(mod(n,4))'"
+check "short fast stretch: rate" "30" "$(rate_of a.mp4 "$SMALL:r=120:d=60" -vf "$stretch" -fps_mode vfr)"
+
+# One pause, copied into .mkv: ffprobe names the average, 29.6.
+pause="setpts='(N+if(gte(N,200),6))/30/TB'"
+check "pause in .mkv: rate" "30" "$(rate_of a.mkv "$SMALL:r=30:d=13" -vf "$pause" -fps_mode vfr -enc_time_base 1/90000)"
+
+# Files without a time for each picture: what they name is all there is.
+for rate in 24 50; do
+  make_media "$rate.avi" -f lavfi -i "$SMALL:r=$rate:d=4" -c:v mpeg4 -bf 1
+  check "$rate in .avi with B-frames: rate" "$rate/1" "$(video_frame_rate "$MEDIA/$rate.avi")"
+done
+make_media 50.m2v -f lavfi -i "$SMALL:r=50:d=4" -pix_fmt yuv420p -c:v mpeg2video -bf 2
+check "raw MPEG-2: rate" "50/1" "$(video_frame_rate "$MEDIA/50.m2v")"
+
 finish
