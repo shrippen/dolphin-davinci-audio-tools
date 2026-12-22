@@ -79,7 +79,8 @@ plan() {
   # Several tracks become channels of the one track a .wav holds.
   if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
     if ! set_polywav_args "$1"; then
-      SKIP_REASON="its sound changes rate or channels in the middle, the original was NOT touched"
+      SKIP_REASON="$(say "its sound changes rate or channels in the middle, the original was NOT touched" \
+        "Abtastrate oder Kanäle wechseln mittendrin, Original unverändert")"
       return 1
     fi
     DELIVERY=merge

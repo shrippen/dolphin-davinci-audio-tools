@@ -34,7 +34,7 @@ BP_LAST_UI_WALL=0
 BP_CANCELLED=0
 BP_CAN_CANCEL=0
 BP_CANCEL_POLL_SEC=1
-BP_FAILED=0
+BP_NOT_DONE=0
 
 # What runs now, for the clean-up when the script is ended.
 BP_FFMPEG_PID=""
@@ -443,14 +443,15 @@ _bp_convert() {
   FFMPEG_ARGS=()
   NOTE=""
   if ! plan "$input"; then
-    _bp_notify "Skipped: $base ($SKIP_REASON)"
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
+    _bp_notify "$(say "Skipped: $base ($SKIP_REASON)" "Übersprungen: $base ($SKIP_REASON)")"
     return 0
   fi
   batch_progress_tick 0 1
 
   # Not named after the input: that name can be too long already.
   if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "$(say "Conversion failed: $base (cannot write to its folder)" \
       "Umwandlung gescheitert: $base (Ordner nicht beschreibbar)")"
     return 0
@@ -464,7 +465,7 @@ _bp_convert() {
     if ((BP_CANCELLED)); then
       return 0
     fi
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "$(say "Conversion failed: $base (FFmpeg error, original was NOT touched)" \
       "Umwandlung gescheitert: $base (Fehler in FFmpeg, Original unverändert)")$(batch_log_hint)"
     return 0
@@ -472,7 +473,7 @@ _bp_convert() {
 
   if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
     rm -f "$tmp"
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "$(say "Conversion failed: $base (result unusable or not storable, original was NOT touched)" \
       "Umwandlung gescheitert: $base (Ergebnis unbrauchbar oder nicht speicherbar, Original unverändert)")"
     return 0
@@ -536,7 +537,7 @@ run_batch() {
       _bp_convert "$input"
     fi
     if ((BP_CANCELLED)); then
-      done_count=$((BP_INDEX - BP_FAILED))
+      done_count=$((BP_INDEX - BP_NOT_DONE))
       _bp_notify "$(say "Cancelled ($done_count of $BP_COUNT files done, the others were NOT touched)" \
         "Abgebrochen ($done_count von $BP_COUNT Dateien fertig, die übrigen unverändert)")"
       break
