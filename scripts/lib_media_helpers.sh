@@ -198,8 +198,10 @@ is_audio_only() {
     has_audio_streams "$1" && ! has_video_streams "$1"
 }
 
-# Rates to choose from for a video with variable rate.
 USUAL_FRAME_RATES="24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 100 120000/1001 120 240"
+
+# A variable video gets at least this rate.
+VARIABLE_FRAME_RATE=30
 
 # picture_times FILE: the time of each picture in seconds, in order. Reads the whole file, but
 # decodes nothing. Where recordings were joined the time starts again; it goes on here.
@@ -207,16 +209,17 @@ picture_times() {
     ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
         | awk '
         !/^[-0-9]/ { next }
-        $1 + offset < last - 2 { offset = last - $1 + 0.1 }
+        $1 + offset < last - 2 { offset = last - $1 + 0.04 }
         { time = $1 + offset; printf "%.6f\n", time }
         time > last { last = time }' \
         | sort -n
 }
 
-# The rate to convert a video at, as a fraction, e.g. 30000/1001. A constant rate stays. A
-# variable one (phones) becomes the lowest usual rate that has a place for every picture. The
-# times of the pictures decide: what the file names can be the rate of its start, an average
-# or no rate at all (90000/1).
+# The rate to convert a video at, as a fraction, e.g. 30000/1001. The times of the pictures
+# decide; what the file names can be the rate of its start, an average or nonsense (90000/1).
+#   constant   its own rate
+#   variable   (phones) 30, or the lowest usual rate above that drops about 1 % of the
+#              pictures at most. A few come at the same time in some files, no rate has room for them.
 video_frame_rate() {
     local input_file="$1"
     local probe real average
@@ -225,7 +228,8 @@ video_frame_rate() {
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
 
-    picture_times "$input_file" | awk -v real="$real" -v average="$average" -v usual="$USUAL_FRAME_RATES" '
+    picture_times "$input_file" | awk -v real="$real" -v average="$average" -v usual="$USUAL_FRAME_RATES" \
+        -v least="$VARIABLE_FRAME_RATE" '
     function value(rate,   part) {
         split(rate "/1", part, "/")
         return part[2] == 0 ? 0 : part[1] / part[2]
@@ -243,26 +247,42 @@ video_frame_rate() {
         }
         return count + 0
     }
+    # Nearly all pictures follow each other at this rate; a recorder may stall now and then.
+    function is_constant(rate,   n, step, count) {
+        for (n = 2; n <= NR; n++) {
+            step = (time[n] - time[n - 1]) * rate
+            if (step > 0.75 && step < 1.25) { count++ }
+        }
+        return count >= 0.95 * (NR - 1)
+    }
+    # Every picture is less than one place away from where a constant rate has it.
+    function is_steady(rate,   n, off) {
+        for (n = 1; n <= NR; n++) {
+            off = (time[n] - time[1]) * rate - (n - 1)
+            if (off <= -1 || off >= 1) { return 0 }
+        }
+        return 1
+    }
     { time[NR] = $1 }
     END {
         r = value(real)
-        a = value(average)
-        if (a == 0 && NR > 1) { a = (NR - 1) / (time[NR] - time[1]) }
-
-        # Constant. One picture in a thousand may be a hiccup of the recorder.
-        if (a == 0 || (is_near(r, a) && dropped(r) <= NR / 1000)) { print real; exit }
+        a = (NR > 1 && time[NR] > time[1] ? (NR - 1) / (time[NR] - time[1]) : value(average))
+        if (a == 0 || NR < 2) { print real; exit }
+        if (is_constant(r) && dropped(r) <= NR / 100) { print real; exit }
 
         count = split(usual, rates, " ")
-        for (i = 1; i <= count && !best; i++) {
-            if (value(rates[i]) >= 0.99 * a && dropped(value(rates[i])) == 0) { best = rates[i] }
-        }
-        if (!best) { best = (a > value(rates[count]) ? average : rates[count]) }
-
-        # 29.97 and 30 both fit a short video: the one the file names.
         for (i = 1; i <= count; i++) {
-            if (is_near(value(rates[i]), value(best)) && r == value(rates[i])) { best = rates[i] }
+            if (is_near(value(rates[i]), a) && is_steady(value(rates[i]))) { steady = rates[i] }
         }
-        print best
+        if (steady) { print steady; exit }
+
+        unavoidable = dropped(value(rates[count]))
+        for (i = 1; i <= count; i++) {
+            if (value(rates[i]) >= least && dropped(value(rates[i])) <= unavoidable + NR / 100) {
+                print rates[i]
+                exit
+            }
+        }
     }'
 }
 
