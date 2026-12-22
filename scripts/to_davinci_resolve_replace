@@ -78,6 +78,11 @@ for INPUT in "$@"; do
     continue
   fi
 
+  if has_mkv_extras "$INPUT"; then
+    $NOTIFY "Davinci Resolve" "Skipped: $BASENAME (.mov cannot hold its attachments or subtitle styles — use “Convert to DNxHD/DNxHR (.mov)” to keep the original)"
+    continue
+  fi
+
   resolution=$(detect_video_resolution "$INPUT")
   WIDTH=$(echo "$resolution" | cut -d',' -f1)
   HEIGHT=$(echo "$resolution" | cut -d',' -f2)
@@ -134,13 +139,14 @@ for INPUT in "${QUEUE[@]}"; do
 
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mov")"
 
+  set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
   if [[ "$MODE" == "dnxhd" ]]; then
     ffmpeg_ok=true
     ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
       -map 0 \
       -c:v "$CODEC" -b:v "$BITRATE" -r "$FRAME_RATE" -pix_fmt yuv422p \
       -c:a pcm_s24le -ar 48000 \
-      -c:s copy \
+      "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT" || ffmpeg_ok=false
   else
@@ -149,7 +155,7 @@ for INPUT in "${QUEUE[@]}"; do
       -map 0 \
       -c:v "$CODEC" -profile:v "$PROFILE" -r "$FRAME_RATE" -pix_fmt yuv422p \
       -c:a pcm_s24le -ar 48000 \
-      -c:s copy \
+      "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT" || ffmpeg_ok=false
   fi

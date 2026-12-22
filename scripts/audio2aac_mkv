@@ -62,12 +62,13 @@ for INPUT in "${QUEUE[@]}"; do
       output_filename=$(get_unique_filename "$DIR" "$NAME" "mp4")
       TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mp4")"
     fi
+    set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
     ffmpeg_args=(
       -y -i "$INPUT"
       -map 0 -map -0:d
       -c:v copy
       -c:a aac -b:a 192k -ar 48000
-      -c:s copy
+      "${SUBTITLE_ARGS[@]}"
       -map_metadata 0
       "$TMP_OUTPUT"
     )

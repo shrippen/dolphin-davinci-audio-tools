@@ -138,6 +138,8 @@ The tool automatically selects the best container format for optimal compatibili
 - An original is removed only once the result lies beside it
 - A file that already has the new name is never overwritten: the result becomes `name (1).ext`
 
+**Subtitles**: Text subtitles become `mov_text` in `.mp4`/`.mov`; `mov_text` becomes SRT in `.mkv`. Attachments (fonts) and the style of ASS subtitles fit only into `.mkv`: a new `.mp4`/`.mov` lacks them, and DNx (replace) skips such a file. Picture subtitles (PGS) do not fit into `.mp4`/`.mov`: the conversion fails and the original stays.
+
 ### Smart Resolution Detection
 
 The tool automatically detects video resolution and selects the optimal codec:

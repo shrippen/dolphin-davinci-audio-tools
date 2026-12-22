@@ -89,13 +89,14 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
         ;;
     esac
     TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${container_ext}")"
+    set_subtitle_args "$INPUT" "$container_ext"
     # genpts: packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
     ffmpeg_args=(
       -y -fflags +genpts -i "$INPUT"
       -map 0 -map -0:d
       -c:v copy
       -c:a aac -b:a 192k -ar 48000
-      -c:s copy
+      "${SUBTITLE_ARGS[@]}"
       -map_metadata 0
       "${muxer_args[@]}"
       "$TMP_OUTPUT"
