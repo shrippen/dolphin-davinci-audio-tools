@@ -125,7 +125,7 @@ All audio tracks are converted. A `.wav` gets several tracks as channels of one 
 - **Convert to DNxHD/DNxHR (.mov)**: Any resolution → appropriate intra-frame codec, creates new .mov file, preserves original
 - Skips audio-only files (requires a video stream)
 
-*Note: The "to_davinci_resolve" scripts automatically convert to DNxHD (1920×1080) or DNxHR SQ (any other size) based on video resolution.*
+*Note: Both entries convert to DNxHD (1920×1080) or DNxHR SQ (any other size) based on video resolution.*
 
 ### Smart Container Selection
 

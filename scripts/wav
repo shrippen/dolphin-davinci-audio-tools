@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Converts sound to WAV (PCM, 16 bit, 48 kHz) in place of the original.
+#   wav file FILE...        a sound file becomes .wav
+#   wav container FILE...   a video keeps its container
+set -e
+IFS=$'\n\t'
+
+FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
+# shellcheck source=lib_batch_progress.sh
+source "$SCRIPT_DIR/lib_batch_progress.sh"
+
+case "${1:-}" in
+  file) DIALOG_TITLE="Audio → WAV (.wav)" ;;
+  container) DIALOG_TITLE="Audio → WAV (keep container)" ;;
+  *) echo "Usage: wav file|container FILE..." >&2; exit 2 ;;
+esac
+KIND="$1"
+shift
+
+WAV_ARGS=(-c:a pcm_s16le -ar 48000)
+
+accept() {
+  local tracks channels
+
+  if ! is_valid_file "$1"; then
+    SKIP_REASON="file is corrupted or unreadable"
+    return 1
+  fi
+
+  tracks=$(count_audio_tracks "$1")
+  if [[ "$tracks" -eq 0 ]]; then
+    SKIP_REASON="no audio streams found"
+    return 1
+  fi
+
+  if [[ "$KIND" == file ]] && has_video_streams "$1"; then
+    SKIP_REASON="video file — use “Audio to WAV (keep container)” instead"
+    return 1
+  fi
+
+  if [[ "$KIND" == container ]] && ! has_video_streams "$1"; then
+    SKIP_REASON="audio-only — use “Audio to WAV (.wav)” instead"
+    return 1
+  fi
+
+  channels=$(count_audio_channels "$1")
+  if [[ "$KIND" == file && "$tracks" -gt 1 && "$channels" -gt "$MAX_POLYWAV_CHANNELS" ]]; then
+    SKIP_REASON="$channels channels, at most $MAX_POLYWAV_CHANNELS fit into one .wav"
+    return 1
+  fi
+
+  set_audio_maps "$1"
+  if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
+    SKIP_REASON="FFmpeg cannot read its sound"
+    return 1
+  fi
+  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost"
+    if [[ "$KIND" == container ]]; then
+      SKIP_REASON+=" — use “Audio to FLAC (new file)” instead"
+    fi
+    return 1
+  fi
+}
+
+plan() {
+  local base="${1##*/}" tracks
+  tracks=$(count_audio_tracks "$1")
+  DELIVERY=replace
+
+  # Several tracks become channels of the one track a .wav holds.
+  if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
+    if ! set_polywav_args "$1"; then
+      SKIP_REASON="its sound changes rate or channels in the middle, the original was NOT touched"
+      return 1
+    fi
+    DELIVERY=merge
+    TARGET_NAME="${base%.*}.wav"
+    NOTE=" ($tracks tracks as $(count_audio_channels "$1") channels)"
+    FFMPEG_ARGS=("${POLYWAV_ARGS[@]}" "${WAV_ARGS[@]}")
+    return 0
+  fi
+
+  if [[ "$KIND" == file ]]; then
+    TARGET_NAME="${base%.*}.wav"
+    FFMPEG_ARGS=(-map 0:a "${WAV_ARGS[@]}")
+    return 0
+  fi
+
+  TARGET_NAME="$base"
+  set_subtitle_args "$1" "$(container_of "$base")"
+  FFMPEG_ARGS=(
+    -map 0:v:0 -map 0:a -map "0:s?" -map "0:t?"
+    -c:v copy "${WAV_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
+  )
+}
+
+deliver() { deliver_result "$DELIVERY" "$@"; }
+
+run_batch "Audio→WAV" "$DIALOG_TITLE" "WAV" "$@"

@@ -9,7 +9,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 MEDIA="${HERE}/media"
 "${HERE}/make-media.sh" "${MEDIA}"
 if [[ "${1:-}" == "convert" ]]; then
-    FFMPEG="${HERE}/slow-ffmpeg.sh" "${HERE}/../scripts/audio2wav" "${MEDIA}"/*.m4a &
+    FFMPEG="${HERE}/slow-ffmpeg.sh" "${HERE}/../scripts/wav" file "${MEDIA}"/*.m4a &
 fi
 dolphin --new-window "${MEDIA}" >/dev/null 2>&1 &
 echo "Demo files in ${MEDIA}; right-click them for the Davinci Resolve Conversions submenu"

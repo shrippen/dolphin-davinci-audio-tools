@@ -27,7 +27,7 @@ check_menu() {
   while read -r command; do
     count=$((count + 1))
     [[ -x "$command" ]] || missing+="$command "
-  done < <(sed -n 's/^Exec=\(.*\) %F$/\1/p' "$MENU")
+  done < <(sed -n 's/^Exec=\([^ ]*\) [a-z]* %F$/\1/p' "$MENU")
   check "$1: menu entries" 8 "$count"
   check "$1: menu scripts installed" "" "$missing"
   check "$1: no placeholder" 0 "$(grep -c /path/to/scripts "$MENU")"
@@ -54,7 +54,7 @@ check "subfolder untouched" yes "$(exists "$DEST/sub/kept")"
 # Without scripts to install, nothing old is removed.
 rm "$COPY"/scripts/*
 install_from "$COPY" && fail "install.sh without scripts ended with 0"
-check "no source: scripts kept" yes "$(exists "$DEST/audio2wav")"
+check "no source: scripts kept" yes "$(exists "$DEST/wav")"
 check "no source: menu still works" 0 "$(grep -c /path/to/scripts "$MENU")"
 
 # The second answer allows removing the empty menu folder.
