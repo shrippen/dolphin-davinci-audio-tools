@@ -37,6 +37,12 @@ has_audio_streams() {
     [[ $(detect_audio_streams "$1") != "none" ]]
 }
 
+# By index, because ffprobe names the streams of a .ts twice (program and file).
+count_audio_tracks() {
+    ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null \
+        | grep -o '[0-9]*' | sort -u | wc -l
+}
+
 has_aac_audio() {
     local input_file="$1"
     local audio_streams

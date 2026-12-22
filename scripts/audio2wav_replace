@@ -54,7 +54,7 @@ for INPUT in "${QUEUE[@]}"; do
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${EXT}")"
 
   if ! ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
-      -map 0:v:0 -map 0:a:0 -map 0:s? \
+      -map 0:v:0 -map 0:a -map 0:s? \
       -c:v copy \
       -c:a pcm_s16le -ar 48000 \
       -c:s copy \
