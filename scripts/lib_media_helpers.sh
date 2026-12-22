@@ -62,20 +62,24 @@ is_audio_only() {
     has_audio_streams "$1" && ! has_video_streams "$1"
 }
 
+# Rates to choose from where the file does not name a usable one.
+USUAL_FRAME_RATES="24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 100 120000/1001 120 240"
+
 # The rate to convert a video at, as a fraction, e.g. 30000/1001. A constant rate stays. A
 # variable one (phones) becomes its fastest rate, r_frame_rate, so that no picture is lost.
-# Where that is no usual rate (it can read 90000/1) or counts the half pictures of an
-# interlaced video, the next usual rate from the average up is taken.
+# That is no usual rate in some files (90000/1), and may count the half pictures of an
+# interlaced one (50 for 25): there the times of the pictures decide.
 video_frame_rate() {
     local input_file="$1"
-    local probe real average field_order
+    local probe real average field_order rate
     probe=$(ffprobe -v error -select_streams v:0 \
         -show_entries stream=r_frame_rate,avg_frame_rate,field_order -of default=nw=1 "$input_file" 2>/dev/null)
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
     field_order=$(sed -n '/^field_order=/{s///p;q}' <<<"$probe")
 
-    awk -v real="$real" -v average="$average" -v field_order="$field_order" '
+    rate=$(awk -v real="$real" -v average="$average" -v field_order="$field_order" \
+        -v usual="$USUAL_FRAME_RATES" '
     function value(rate,   part) {
         split(rate "/1", part, "/")
         return part[2] == 0 ? 0 : part[1] / part[2]
@@ -85,15 +89,56 @@ video_frame_rate() {
         a = value(average)
         if (a == 0 || (r >= 0.99 * a && r <= 1.01 * a)) { print real; exit }
 
-        count = split("24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 120", usual, " ")
         interlaced = field_order ~ /^(tt|bb|tb|bt)$/
+        count = split(usual, rates, " ")
         for (i = 1; i <= count; i++) {
-            if (!interlaced && r == value(usual[i])) { print real; exit }
+            if (interlaced && r == 2 * value(rates[i])) { exit }
         }
         for (i = 1; i <= count; i++) {
-            if (value(usual[i]) >= 0.99 * a) { print usual[i]; exit }
+            if (r == value(rates[i])) { print real; exit }
         }
-        print average
+    }')
+    echo "${rate:-$(rate_from_times "$input_file" "$average")}"
+}
+
+# rate_from_times FILE AVERAGE: the usual rate nearest to the average, else the lowest one
+# above it, that has a place for every picture. Reads the whole file, but decodes nothing.
+rate_from_times() {
+    ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
+        | grep '^[-0-9]' | sort -n | awk -v average="$2" -v usual="$USUAL_FRAME_RATES" '
+    function value(rate,   part) {
+        split(rate "/1", part, "/")
+        return part[1] / part[2]
+    }
+    function distance(rate) {
+        return rate > a ? rate - a : a - rate
+    }
+    # ffmpeg shows each picture at least once, so a fast stretch falls behind; it drops one
+    # that comes more than about one and a half places late.
+    function keeps_all(rate,   n, place, next_place) {
+        for (n = 1; n <= NR; n++) {
+            place = (time[n] - time[1]) * rate
+            if (place < next_place - 1.5) { return 0 }
+            next_place = (place > next_place ? int(place + 0.5) : next_place) + 1
+        }
+        return 1
+    }
+    { time[NR] = $1 }
+    END {
+        a = value(average)
+        count = split(usual, rates, " ")
+        nearest = 1
+        for (i = 2; i <= count; i++) {
+            if (distance(value(rates[i])) < distance(value(rates[nearest]))) { nearest = i }
+        }
+        if (distance(value(rates[nearest])) <= 0.01 * a && keeps_all(value(rates[nearest]))) {
+            print rates[nearest]
+            exit
+        }
+        for (i = 1; i <= count; i++) {
+            if (value(rates[i]) >= a && keeps_all(value(rates[i]))) { print rates[i]; exit }
+        }
+        print (a > value(rates[count]) ? average : rates[count])
     }'
 }
 

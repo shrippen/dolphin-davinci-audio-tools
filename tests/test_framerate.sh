@@ -58,9 +58,24 @@ for script in to_davinci_resolve_replace to_davinci_resolve_mov; do
   check "$script vfr: every picture kept" "$(pictures "$MEDIA/source.mp4")" "$(pictures "$MEDIA/a.mov")"
   check "$script vfr: constant rate" 1 "$(intervals "$MEDIA/a.mov")"
 
-  # Interlaced: ffprobe may name the rate of the half pictures, 50, for 25 pictures.
-  convert "$script" "a.mkv" -f lavfi -i "testsrc2=s=1920x1080:r=25:d=1" -x264-params tff=1 -flags +ildct+ilme
-  check "$script interlaced: rate" "25/1" "$(video "$MEDIA/a.mov" r_frame_rate)"
+  # 30 pictures a second, then 10, in files whose r_frame_rate does not help: times that are
+  # no multiple of one duration (ffprobe names 90000/1), and an interlaced picture.
+  uneven=(-f lavfi -i "testsrc2=s=1920x1080:r=30:d=9" -bf 0
+    -vf "select='lt(n,90)+not(mod(n,3))',settb=1/90000,setpts=PTS+301*mod(N\,7)" -fps_mode passthrough
+    -enc_time_base 1/90000 -video_track_timescale 90000)
+  interlaced=(-f lavfi -i "testsrc2=s=1920x1080:r=30:d=9" -bf 0
+    -vf "select='lt(n,90)+not(mod(n,3))',setfield=tff" -fps_mode vfr -flags +ildct+ilme -x264-params tff=1)
+  for kind in uneven interlaced; do
+    declare -n args="$kind"
+    convert "$script" "a.mp4" "${args[@]}"
+    make_media "source.mp4" "${args[@]}" -pix_fmt yuv420p -c:v libx264
+    if [[ "$kind" == uneven ]]; then
+      check "$script uneven: r_frame_rate of the source" "90000/1" "$(video "$MEDIA/source.mp4" r_frame_rate)"
+    fi
+    rate="$(video "$MEDIA/a.mov" avg_frame_rate)"
+    check "$script $kind: rate no higher than needed ($rate)" 1 "$((${rate%/*} <= 30 * ${rate#*/}))"
+    check "$script $kind: every picture kept" "$(pictures "$MEDIA/source.mp4")" "$(pictures "$MEDIA/a.mov")"
+  done
 done
 
 finish
