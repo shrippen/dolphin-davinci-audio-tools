@@ -78,26 +78,36 @@ get_unique_filename() {
     local name="$2"
     local ext="$3"
     local counter=1
-    if [[ ! -f "$dir/$name.$ext" ]]; then
+    if [[ ! -e "$dir/$name.$ext" ]]; then
         echo "$name.$ext"
         return 0
     fi
-    while [[ -f "$dir/$name ($counter).$ext" ]]; do
+    while [[ -e "$dir/$name ($counter).$ext" ]]; do
         ((counter++))
     done
     echo "$name ($counter).$ext"
 }
 
+# Puts a checked result in the place of the original and prints the name it got: NEW_BASENAME,
+# or "name (1).ext" where another file has that name. No backup is needed: the original is
+# overwritten by one rename, or removed only once the result lies beside it.
 replace_original_with() {
     local original="$1"
     local tmp_output="$2"
     local new_basename="$3"
 
-    local dir new_path
+    local dir
     dir="$(dirname "$original")"
-    new_path="$dir/$new_basename"
 
-    mv "$original" "${original}.bak"
-    mv "$tmp_output" "$new_path"
-    rm -f "${original}.bak"
+    # Same file, also as REC.WAV and REC.wav where the file system ignores case (exFAT).
+    if [[ "$dir/$new_basename" -ef "$original" ]]; then
+        mv -f "$tmp_output" "$original" || return 1
+        basename "$original"
+        return 0
+    fi
+
+    new_basename=$(get_unique_filename "$dir" "${new_basename%.*}" "${new_basename##*.}")
+    mv "$tmp_output" "$dir/$new_basename" || return 1
+    rm -f "$original"
+    echo "$new_basename"
 }

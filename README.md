@@ -133,7 +133,8 @@ The tool automatically selects the best container format for optimal compatibili
 
 **File Extension Changes**:
 - Replace options may change file extensions for compatibility (e.g. `track.m4a` → `track.flac`, `video.mov` → `video.mkv`)
-- Original files are backed up temporarily during replacement, then safely removed
+- An original is removed only once the result lies beside it
+- A file that already has the new name is never overwritten: the result becomes `name (1).ext`
 
 ### Smart Resolution Detection
 

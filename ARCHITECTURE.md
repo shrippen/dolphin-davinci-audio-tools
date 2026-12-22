@@ -69,8 +69,8 @@ file or in place of the original, WAV always in place.
 
 ## Known deviations
 
-- Five scripts replace the original by hand, with differing checks before
-  (`AUDIT.md`, finding 1).
+- `audio2wav_replace` overwrites the original by hand; the AAC and DNx scripts do not check
+  with ffprobe that the result is readable (`AUDIT.md`, finding 1).
 - The two DNx scripts do not use `lib_media_helpers.sh` and carry their own copies; the
   duration of a file is read in `lib_batch_progress.sh` (`AUDIT.md`, finding 2).
 - Every format has two scripts, one per menu entry (eight in all). The FLAC, AAC and DNx

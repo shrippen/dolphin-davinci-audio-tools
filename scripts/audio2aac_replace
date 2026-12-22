@@ -101,13 +101,10 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
   fi
 
   if [[ -f "$TMP_OUTPUT" ]]; then
+    NEW_BASENAME=$(replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME")
     if [[ "$BASENAME" == "$NEW_BASENAME" ]]; then
-      mv "$INPUT" "${INPUT}.bak"
-      mv "$TMP_OUTPUT" "$INPUT"
-      rm -f "${INPUT}.bak"
       $NOTIFY "Audio→AAC" "Replaced: $BASENAME ($container_ext)"
     else
-      replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME"
       $NOTIFY "Audio→AAC" "Replaced: $BASENAME → $NEW_BASENAME"
     fi
   else
