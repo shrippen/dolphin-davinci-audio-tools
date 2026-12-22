@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Converts sound to WAV (PCM, 16 bit, 48 kHz) in place of the original.
+# Converts sound to WAV (PCM, 48 kHz) in place of the original: 16 bit, or 24 or float if the
+# source has more.
 #   wav file FILE...        a sound file becomes .wav
 #   wav container FILE...   a video keeps its container
 set -e
@@ -20,10 +21,27 @@ esac
 KIND="$1"
 shift
 
-WAV_ARGS=(-c:a pcm_s16le -ar 48000)
+# set_wav_args FILE: fills WAV_ARGS and MERGE_FORMAT, the same depth in the words of a filter.
+# FFmpeg must be told the 24 bit: after a change of the rate it names 32 in .mp4, which is noise.
+set_wav_args() {
+  case "$(sound_depth "$1")" in
+    float)
+      MERGE_FORMAT=flt
+      WAV_ARGS=(-c:a pcm_f32le -ar 48000)
+      ;;
+    24)
+      MERGE_FORMAT=s32
+      WAV_ARGS=(-c:a pcm_s24le -bits_per_raw_sample:a 24 -ar 48000)
+      ;;
+    *)
+      MERGE_FORMAT=s16
+      WAV_ARGS=(-c:a pcm_s16le -ar 48000)
+      ;;
+  esac
+}
 
 accept() {
-  local tracks channels
+  local tracks channels hint=""
 
   if ! is_valid_file "$1"; then
     SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
@@ -56,17 +74,10 @@ accept() {
   fi
 
   set_audio_maps "$1"
-  if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
-    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
-    return 1
+  if [[ "$KIND" == container ]]; then
+    hint="$(say " — use “Audio to FLAC (new file)” instead" " — stattdessen „Audio zu FLAC (neue Datei)“")"
   fi
-  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$(say "$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost" \
-      "$UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann, gingen verloren")"
-    if [[ "$KIND" == container ]]; then
-      SKIP_REASON+="$(say " — use “Audio to FLAC (new file)” instead" \
-        " — stattdessen „Audio zu FLAC (neue Datei)“")"
-    fi
+  if unreadable_sound replace "${#AUDIO_MAPS[@]}" "$UNREADABLE_TRACKS" "$hint"; then
     return 1
   fi
 }
@@ -75,10 +86,13 @@ plan() {
   local base="${1##*/}" tracks channels
   tracks=$(count_audio_tracks "$1")
   DELIVERY=replace
+  set_cover_maps "$1" wav
+  set_wav_args "$1"
+  set_comment_args "$1"
 
   # Several tracks become channels of the one track a .wav holds.
   if [[ "$KIND" == file && "$tracks" -gt 1 ]]; then
-    if ! set_polywav_args "$1"; then
+    if ! set_polywav_args "$1" "$MERGE_FORMAT"; then
       SKIP_REASON="$(say "its sound changes rate or channels in the middle, the original was NOT touched" \
         "Abtastrate oder Kanäle wechseln mittendrin, Original unverändert")"
       return 1
@@ -87,20 +101,24 @@ plan() {
     TARGET_NAME="${base%.*}.wav"
     channels=$(count_audio_channels "$1")
     NOTE="$(say " ($tracks tracks as $channels channels)" " ($tracks Spuren als $channels Kanäle)")"
-    FFMPEG_ARGS=("${POLYWAV_ARGS[@]}" "${WAV_ARGS[@]}")
+    note_left_out 0 "$LOST_COVERS"
+    FFMPEG_ARGS=("${POLYWAV_ARGS[@]}" "${WAV_ARGS[@]}" "${COMMENT_ARGS[@]}")
     return 0
   fi
 
   if [[ "$KIND" == file ]]; then
     TARGET_NAME="${base%.*}.wav"
-    FFMPEG_ARGS=(-map 0:a "${WAV_ARGS[@]}")
+    note_left_out 0 "$LOST_COVERS"
+    FFMPEG_ARGS=(-map 0:a "${WAV_ARGS[@]}" "${COMMENT_ARGS[@]}")
     return 0
   fi
 
   TARGET_NAME="$base"
   set_subtitle_args "$1" "$(container_of "$base")"
+  set_cover_maps "$1" "$(container_of "$base")"
+  note_left_out 0 "$LOST_COVERS"
   FFMPEG_ARGS=(
-    -map 0:v:0 -map 0:a -map "0:s?" -map "0:t?"
+    -map 0:V -map 0:a "${COVER_MAPS[@]}" -map "0:s?" -map "0:t?"
     -c:v copy "${WAV_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
   )
 }

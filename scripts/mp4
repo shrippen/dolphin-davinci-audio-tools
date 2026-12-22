@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib_batch_progress.sh"
 
 # CRF 18: no visible loss. 4:2:0 is the only kind of H.264 every player and browser reads; it
 # needs even sides, so an odd one loses its last line.
-VIDEO_ARGS=(-c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p)
+VIDEO_ARGS=(-c:v:0 libx264 -preset medium -crf 18 -pix_fmt yuv420p)
 EVEN_SIDES="crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 # RGB has to be converted: to BT.709, which players expect, and named in the file.
@@ -35,8 +35,7 @@ accept() {
   fi
 
   set_audio_maps "$1"
-  if [[ ${#AUDIO_MAPS[@]} -eq 0 && "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
+  if unreadable_sound new "${#AUDIO_MAPS[@]}" "$UNREADABLE_TRACKS"; then
     return 1
   fi
 }
@@ -46,12 +45,10 @@ plan() {
   local filter="$EVEN_SIDES" colour_args
 
   set_audio_maps "$1"
-  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    NOTE="$(say " — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read" \
-      " — ohne $UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann")"
-  fi
-
   TARGET_NAME="${base%.*}.mp4"
+  set_cover_maps "$1" mp4
+  note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
+  set_title_args "$1"
   set_subtitle_args "$1" mp4
 
   colour_args=()
@@ -62,9 +59,9 @@ plan() {
 
   # faststart: the index lies in front, so a browser can play while it loads.
   FFMPEG_ARGS=(
-    -map 0:v:0 "${AUDIO_MAPS[@]}" -map "0:s?"
-    "${VIDEO_ARGS[@]}" -vf "$filter" "${colour_args[@]}" -r "$(video_frame_rate "$1")"
-    "${AUDIO_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
+    -map 0:V:0 "${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -map "0:s?"
+    -c:v copy "${VIDEO_ARGS[@]}" -filter:v:0 "$filter" "${colour_args[@]}" -r:v:0 "$(video_frame_rate "$1")"
+    "${AUDIO_ARGS[@]}" "${SUBTITLE_ARGS[@]}" "${TITLE_ARGS[@]}"
     -movflags +faststart
   )
 }

@@ -43,6 +43,12 @@ accept() {
     return 1
   fi
 
+  set_audio_maps "$1"
+  if unreadable_sound "$MODE" "${#AUDIO_MAPS[@]}" "$UNREADABLE_TRACKS" \
+    "$(say " — use “Convert to DNxHD/DNxHR (.mov)” instead" " — stattdessen „In DNxHD/DNxHR umwandeln (.mov)“")"; then
+    return 1
+  fi
+
   size=$(video_size "$1")
   if [[ ! "$size" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]]; then
     SKIP_REASON="$(say "picture size not found" "Bildgröße nicht gefunden")"
@@ -70,11 +76,15 @@ plan() {
 
   NOTE=" ($BP_ACTION, $size)"
   TARGET_NAME="${base%.*}.mov"
+  set_audio_maps "$1"
+  set_cover_maps "$1" mov
+  note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
+  set_title_args "$1"
   set_subtitle_args "$1" mov
   FFMPEG_ARGS=(
-    -map 0
+    -map 0:V "${AUDIO_MAPS[@]}" -map "0:s?"
     -c:v dnxhd "${variant[@]}" -r "$(video_frame_rate "$1")" -pix_fmt yuv422p
-    -c:a pcm_s24le -ar 48000 "${SUBTITLE_ARGS[@]}"
+    -c:a pcm_s24le -ar 48000 "${SUBTITLE_ARGS[@]}" "${TITLE_ARGS[@]}"
   )
 }
 

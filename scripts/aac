@@ -68,6 +68,12 @@ accept() {
     return 1
   fi
 
+  set_audio_maps "$1"
+  if unreadable_sound "$MODE" "${#AUDIO_MAPS[@]}" "$UNREADABLE_TRACKS" \
+    "$(say " — use “Audio to AAC (new file)” instead" " — stattdessen „Audio zu AAC (neue Datei)“")"; then
+    return 1
+  fi
+
   # Only a file with a wrong name gets here: .mkv keeps its container.
   name=$(video_name "$1")
   if [[ "$MODE" == replace && "${name,,}" != *.mkv ]] && has_mkv_extras "$1"; then
@@ -102,16 +108,29 @@ plan() {
   local base="${1##*/}"
   local ext
 
+  set_audio_maps "$1"
+  set_title_args "$1"
+
   if is_audio_only "$1"; then
     TARGET_NAME="${base%.*}.m4a"
-    FFMPEG_ARGS=(-map 0:a "${AAC_ARGS[@]}")
+    set_cover_maps "$1" m4a
+    note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
+    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -c:v copy "${AAC_ARGS[@]}" "${TITLE_ARGS[@]}")
     return 0
   fi
 
   TARGET_NAME=$(video_name "$1")
   ext="${TARGET_NAME##*.}"
   set_subtitle_args "$1" "$ext"
-  FFMPEG_ARGS=(-map 0 -map -0:d -c:v copy "${AAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}")
+  set_cover_maps "$1" "$ext"
+  note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
+  FFMPEG_ARGS=(
+    -map 0:V "${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -c:v copy "${AAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
+  )
+  if [[ "${ext,,}" != mkv ]]; then
+    FFMPEG_ARGS+=("${TITLE_ARGS[@]}")
+  fi
 
   # Packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
   INPUT_ARGS=(-fflags +genpts)

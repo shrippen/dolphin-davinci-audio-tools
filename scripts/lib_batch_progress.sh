@@ -56,6 +56,33 @@ say() {
   fi
 }
 
+# unreadable_sound new|replace READABLE UNREADABLE [HINT]: true if a file is to be skipped for
+# its audio tracks FFmpeg cannot read, with the cause in SKIP_REASON. Replacing would lose
+# them; a new file is made from the others. HINT is added, e.g. what to use instead.
+unreadable_sound() {
+  if (($3 > 0 && $2 == 0)); then
+    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
+    return 0
+  fi
+  if [[ "$1" == replace ]] && (($3 > 0)); then
+    SKIP_REASON="$(say "$3 audio track(s) FFmpeg cannot read would be lost" \
+      "$3 Tonspur(en), die FFmpeg nicht lesen kann, gingen verloren")${4:-}"
+    return 0
+  fi
+  return 1
+}
+
+# note_left_out TRACKS COVERS: adds to NOTE what the result lacks.
+note_left_out() {
+  if (($1 > 0)); then
+    NOTE+="$(say " — without $1 audio track(s) FFmpeg cannot read" \
+      " — ohne $1 Tonspur(en), die FFmpeg nicht lesen kann")"
+  fi
+  if (($2 > 0)); then
+    NOTE+="$(say " — without its cover" " — ohne das Titelbild")"
+  fi
+}
+
 media_duration_sec() {
   local input_file="$1"
   local dur hours minutes seconds

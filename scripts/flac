@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Converts sound to FLAC (16 bit, 48 kHz): a video becomes .mkv, a sound file .flac.
+# Converts sound to FLAC (48 kHz; 16 bit, or 24 if the source has more): a video becomes .mkv, a sound file .flac.
 #   flac new|replace FILE...
 set -e
 IFS=$'\n\t'
@@ -19,7 +19,13 @@ esac
 MODE="$1"
 shift
 
-FLAC_ARGS=(-c:a flac -sample_fmt s16 -ar 48000)
+# set_flac_args FILE: fills FLAC_ARGS. FFmpeg calls 24 bit s32.
+set_flac_args() {
+  FLAC_ARGS=(-c:a flac -ar 48000 -sample_fmt s16)
+  if [[ $(sound_depth "$1") != 16 ]]; then
+    FLAC_ARGS=(-c:a flac -ar 48000 -sample_fmt s32 -bits_per_raw_sample:a 24)
+  fi
+}
 
 accept() {
   local tracks
@@ -43,13 +49,8 @@ accept() {
   fi
 
   set_audio_maps "$1"
-  if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
-    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
-    return 1
-  fi
-  if [[ "$MODE" == replace && "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$(say "$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost — use “Audio to FLAC (new file)” instead" \
-      "$UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann, gingen verloren — stattdessen „Audio zu FLAC (neue Datei)“")"
+  if unreadable_sound "$MODE" "${#AUDIO_MAPS[@]}" "$UNREADABLE_TRACKS" \
+    "$(say " — use “Audio to FLAC (new file)” instead" " — stattdessen „Audio zu FLAC (neue Datei)“")"; then
     return 1
   fi
 }
@@ -57,22 +58,23 @@ accept() {
 plan() {
   local base="${1##*/}"
 
+  set_flac_args "$1"
   set_audio_maps "$1"
-  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    NOTE="$(say " — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read" \
-      " — ohne $UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann")"
-  fi
-
   if is_audio_only "$1"; then
     TARGET_NAME="${base%.*}.flac"
-    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${FLAC_ARGS[@]}")
+    set_cover_maps "$1" flac
+    note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
+    set_comment_args "$1"
+    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${COVER_MAPS[@]}" -c:v copy "${FLAC_ARGS[@]}" "${COMMENT_ARGS[@]}")
     return 0
   fi
 
   TARGET_NAME="${base%.*}.mkv"
+  set_cover_maps "$1" mkv
+  note_left_out "$UNREADABLE_TRACKS" "$LOST_COVERS"
   set_subtitle_args "$1" mkv
   FFMPEG_ARGS=(
-    -map 0:v:0 "${AUDIO_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -map 0:V "${AUDIO_MAPS[@]}" -map "0:s?" -map "0:t?"
     -c:v copy "${FLAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
   )
 }

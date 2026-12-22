@@ -37,33 +37,134 @@ has_audio_streams() {
     [[ $(detect_audio_streams "$1") != "none" ]]
 }
 
-# By index, because ffprobe names the streams of a .ts twice (program and file).
-count_audio_tracks() {
-    ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null \
+# count_tracks FILE KIND: KIND as in ffmpeg, e.g. a for sound, V for video without covers. By
+# index, because ffprobe names the streams of a .ts twice (program and file).
+count_tracks() {
+    ffprobe -v error -select_streams "$2" -show_entries stream=index -of csv=p=0 "$1" 2>/dev/null \
         | grep -o '[0-9]*' | sort -u | wc -l
+}
+
+count_audio_tracks() {
+    count_tracks "$1" a
 }
 
 # set_audio_maps FILE: fills AUDIO_MAPS with a -map for every track ffmpeg can decode and
 # counts the others in UNREADABLE_TRACKS, e.g. the spatial sound of an iPhone (apac).
+# AUDIO_INDEXES holds the numbers of those that are mapped, e.g. 0 2.
 set_audio_maps() {
     local count index
     count=$(count_audio_tracks "$1")
     AUDIO_MAPS=()
+    AUDIO_INDEXES=()
     UNREADABLE_TRACKS=0
 
     for ((index = 0; index < count; index++)); do
         if "$FFMPEG" -nostdin -v quiet -i "$1" -map "0:a:$index" -t 0.1 -f null - >/dev/null 2>&1; then
             AUDIO_MAPS+=(-map "0:a:$index")
+            AUDIO_INDEXES+=("$index")
         else
             UNREADABLE_TRACKS=$((UNREADABLE_TRACKS + 1))
         fi
     done
 }
 
+# set_cover_maps FILE TARGET_EXT: a cover counts as a video track in ffmpeg. Fills COVER_MAPS
+# with a -map for each the target can hold and counts the others in LOST_COVERS: .mkv and .mov
+# would get a second video track, .wav holds none. Map them last.
+set_cover_maps() {
+    local index codec is_cover
+    COVER_MAPS=()
+    LOST_COVERS=0
+
+    while IFS=, read -r index codec is_cover _; do
+        [[ "$is_cover" == 1 ]] || continue
+
+        case "${2,,}:$codec" in
+        flac:mjpeg | flac:png | m4a:mjpeg | m4a:png | mp4:mjpeg | mp4:png | m4v:mjpeg | m4v:png)
+            COVER_MAPS+=(-map "0:$index")
+            ;;
+        *) LOST_COVERS=$((LOST_COVERS + 1)) ;;
+        esac
+    done < <(ffprobe -v error -select_streams v -show_entries stream=index,codec_name:stream_disposition=attached_pic \
+        -of csv=p=0 "$1" 2>/dev/null)
+}
+
 # has_all_tracks ORIGINAL RESULT: ffmpeg can report success and still lose the sound, e.g.
 # PCM in .ts.
 has_all_tracks() {
     [[ $(count_audio_tracks "$1") -eq $(count_audio_tracks "$2") ]]
+}
+
+# sound_depth FILE: what its sound needs so that nothing is lost: 16, 24 or float (PCM that
+# can be louder than full scale). Lossy sound has no depth and gets 16.
+sound_depth() {
+    ffprobe -v error -select_streams a -show_entries stream=codec_name,bits_per_sample,bits_per_raw_sample \
+        -of csv=p=0 "$1" 2>/dev/null \
+        | awk -F, '/^pcm_f/ { float = 1 }
+            $2 + 0 > 16 || $3 + 0 > 16 { deep = 1 }
+            END { print (float ? "float" : deep ? 24 : 16) }'
+}
+
+# track_title FILE TRACK: e.g. track_title a.mkv a:0 -> Mic; empty without one.
+track_title() {
+    ffprobe -v error -select_streams "$2" -show_entries stream_tags=title -of default=nw=1:nk=1 "$1" 2>/dev/null \
+        | head -1
+}
+
+# set_title_args FILE: fills TITLE_ARGS for .mp4, .mov and .m4a, which keep the title of a track
+# only as its handler_name. Needs set_audio_maps; the tracks must be mapped in this order: 0:V,
+# AUDIO_MAPS, 0:s.
+set_title_args() {
+    local count index title
+    TITLE_ARGS=()
+
+    count=$(count_tracks "$1" V)
+    for ((index = 0; index < count; index++)); do
+        title=$(track_title "$1" "V:$index")
+        [[ -z "$title" ]] || TITLE_ARGS+=("-metadata:s:v:$index" "handler_name=$title")
+    done
+
+    for index in "${!AUDIO_INDEXES[@]}"; do
+        title=$(track_title "$1" "a:${AUDIO_INDEXES[$index]}")
+        [[ -z "$title" ]] || TITLE_ARGS+=("-metadata:s:a:$index" "handler_name=$title")
+    done
+
+    count=$(count_tracks "$1" s)
+    for ((index = 0; index < count; index++)); do
+        title=$(track_title "$1" "s:$index")
+        [[ -z "$title" ]] || TITLE_ARGS+=("-metadata:s:s:$index" "handler_name=$title")
+    done
+}
+
+# set_comment_args FILE: fills COMMENT_ARGS for .wav and .flac, which know no titles of tracks:
+# they are added to the comment, e.g. "Mic" or "Mic (channel 1), Room (channels 2-3)".
+set_comment_args() {
+    local count index=0 first=1 last channels title comment titles=""
+    COMMENT_ARGS=()
+    count=$(count_audio_tracks "$1")
+
+    while read -r channels; do
+        last=$((first + channels - 1))
+        title=$(track_title "$1" "a:$index")
+        if [[ -n "$title" && "$count" -gt 1 && "$channels" -gt 1 ]]; then
+            title+=" (channels $first-$last)"
+        elif [[ -n "$title" && "$count" -gt 1 ]]; then
+            title+=" (channel $first)"
+        fi
+        titles+="${title:+${titles:+, }$title}"
+        first=$((last + 1))
+        index=$((index + 1))
+    done < <(audio_channels "$1")
+    [[ -n "$titles" ]] || return 0
+
+    comment=$(ffprobe -v error -show_entries format_tags=comment -of default=nw=1:nk=1 "$1" 2>/dev/null)
+    COMMENT_ARGS=(-metadata "comment=${comment:+$comment; }$titles")
+}
+
+# audio_channels FILE: how many channels each track has, one line per track.
+audio_channels() {
+    ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
+        | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2
 }
 
 count_audio_channels() {
@@ -105,13 +206,14 @@ measure_tracks() {
             END { print count + 0, longest + 0 }'
 }
 
-# set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
+# set_polywav_args FILE SAMPLE_FORMAT: fills POLYWAV_ARGS to write all tracks into one track, channel
 # after channel, which is how a recorder and Resolve keep several tracks in a .wav. The
 # merge stops with the shortest track, so all get silence up to the longest:
 #   track 1 (mono)    ████░░ ─┐
 #                             ├─ channels 1 | 2 | 3
 #   track 2 (stereo)  ██████ ─┘
-# POLYWAV_SAMPLES is the length the result must have. Fails where a track changes in the
+# SAMPLE_FORMAT, e.g. s16, is what all are merged in; else a track of 16 bit can pull one of 24
+# down. POLYWAV_SAMPLES is the length the result must have. Fails where a track changes in the
 # middle: ffmpeg then starts the merge anew and drops what it holds back.
 set_polywav_args() {
     local filter="" labels="" count=0 total=0 channels parts
@@ -121,12 +223,11 @@ set_polywav_args() {
     fi
 
     while read -r channels; do
-        filter+="[0:a:$count]$POLYWAV_SOUND,$(discrete_channels "$channels"),apad=whole_len=$POLYWAV_SAMPLES[t$count];"
+        filter+="[0:a:$count]$POLYWAV_SOUND,$(discrete_channels "$channels"),apad=whole_len=$POLYWAV_SAMPLES,aformat=sample_fmts=$2[t$count];"
         labels+="[t$count]"
         count=$((count + 1))
         total=$((total + channels))
-    done < <(ffprobe -v error -select_streams a -show_entries stream=index,channels -of csv=p=0 "$1" 2>/dev/null \
-        | sed 's/,*$//' | sort -t, -k1,1n -u | cut -d, -f2)
+    done < <(audio_channels "$1")
 
     filter+="${labels}amerge=inputs=$count,$(discrete_channels "$total")[poly]"
 
@@ -187,10 +288,11 @@ has_mkv_extras() {
         | grep -qxE 'attachment|ass|ssa'
 }
 
+# A cover is no video, here and below: V instead of v.
 has_video_streams() {
     local input_file="$1"
     local video_streams
-    video_streams=$(ffprobe -v error -select_streams v -show_entries stream=codec_type -of csv=p=0 "$input_file" 2>/dev/null)
+    video_streams=$(ffprobe -v error -select_streams V -show_entries stream=codec_type -of csv=p=0 "$input_file" 2>/dev/null)
     [[ -n "$video_streams" ]]
 }
 
@@ -208,7 +310,7 @@ VARIABLE_FRAME_RATE=30
 # where many pictures have no time (.avi with B-frames, raw video).
 # LC_ALL=C: on a German desktop mawk, the awk of Ubuntu, reads 0.5 as 0.
 picture_times() {
-    ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
+    ffprobe -v error -select_streams V:0 -show_entries packet=pts_time -of default=nw=1:nk=1 "$1" 2>/dev/null \
         | LC_ALL=C awk '
         !/^[-0-9]/ { missing++; next }
         $1 + offset < last - 2 { offset = last - $1 + 0.04 }
@@ -277,7 +379,7 @@ RATE_FUNCTIONS='
 video_frame_rate() {
     local input_file="$1"
     local probe real average
-    probe=$(ffprobe -v error -select_streams v:0 \
+    probe=$(ffprobe -v error -select_streams V:0 \
         -show_entries stream=r_frame_rate,avg_frame_rate -of default=nw=1 "$input_file" 2>/dev/null)
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
@@ -322,14 +424,14 @@ video_frame_rate() {
 
 is_rgb() {
     local pixels
-    pixels=$(ffprobe -v error -select_streams v:0 -show_entries stream=pix_fmt -of csv=p=0 "$1" 2>/dev/null)
+    pixels=$(ffprobe -v error -select_streams V:0 -show_entries stream=pix_fmt -of csv=p=0 "$1" 2>/dev/null)
     [[ "$pixels" =~ rgb|bgr|gbr|pal8 ]]
 }
 
 detect_video_codec() {
     local input_file="$1"
     local video_codec
-    video_codec=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$input_file" 2>/dev/null || true)
+    video_codec=$(ffprobe -v error -select_streams V:0 -show_entries stream=codec_name -of csv=p=0 "$input_file" 2>/dev/null || true)
     if [[ -z "$video_codec" ]]; then
         echo "none"
     else
@@ -353,7 +455,7 @@ video_size() {
 }
 
 _video_field() {
-    ffprobe -v error -select_streams v:0 -show_entries "$2" -of default=nw=1:nk=1 "$1" 2>/dev/null | head -1
+    ffprobe -v error -select_streams V:0 -show_entries "$2" -of default=nw=1:nk=1 "$1" 2>/dev/null | head -1
 }
 
 # copy_file_mode SOURCE TARGET: the result keeps the permissions of the original,
