@@ -51,6 +51,39 @@ has_aac_audio() {
     fi
 }
 
+# set_subtitle_args INPUT TARGET_EXT: fills SUBTITLE_ARGS with one codec per subtitle
+# track of INPUT, as containers differ in what they hold. E.g. mp4 to mkv: -c:s:0 srt
+# Picture subtitles (PGS) are copied; mp4 and mov refuse them and ffmpeg fails.
+# Attached fonts cannot go into mp4 and mov either, and mov_text has no use for them.
+set_subtitle_args() {
+    local input_file="$1"
+    local target_ext="${2,,}"
+    local codec target
+    local index=0
+    SUBTITLE_ARGS=()
+
+    case "$target_ext" in
+    mp4 | m4v | mov) SUBTITLE_ARGS+=(-map "-0:t?") ;;
+    esac
+
+    while read -r codec; do
+        # ffprobe may leave empty fields, e.g. "subrip,"
+        codec="${codec%%,*}"
+        [[ -n "$codec" ]] || continue
+
+        target="copy"
+        case "$target_ext:$codec" in
+        mkv:mov_text) target="srt" ;;
+        mp4:subrip | mp4:srt | mp4:ass | mp4:ssa | mp4:webvtt | mp4:text) target="mov_text" ;;
+        m4v:subrip | m4v:srt | m4v:ass | m4v:ssa | m4v:webvtt | m4v:text) target="mov_text" ;;
+        mov:subrip | mov:srt | mov:ass | mov:ssa | mov:webvtt | mov:text) target="mov_text" ;;
+        esac
+
+        SUBTITLE_ARGS+=("-c:s:$index" "$target")
+        index=$((index + 1))
+    done < <(ffprobe -v error -select_streams s -show_entries stream=codec_name -of csv=p=0 "$input_file" 2>/dev/null)
+}
+
 has_video_streams() {
     local input_file="$1"
     local video_streams

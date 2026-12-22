@@ -80,12 +80,13 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
       NEW_BASENAME="$BASENAME"
       TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mp4")"
     fi
+    set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
     ffmpeg_args=(
       -y -i "$INPUT"
       -map 0 -map -0:d
       -c:v copy
       -c:a aac -b:a 192k -ar 48000
-      -c:s copy
+      "${SUBTITLE_ARGS[@]}"
       -map_metadata 0
       "$TMP_OUTPUT"
     )

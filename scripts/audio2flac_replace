@@ -54,12 +54,13 @@ for INPUT in "${QUEUE[@]}"; do
   else
     NEW_BASENAME="${NAME}.mkv"
     TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mkv")"
+    set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
     ffmpeg_args=(
       -y -i "$INPUT"
       -map 0:v:0 -map 0:a:0 -map 0:s?
       -c:v copy
       -c:a flac -sample_fmt s16 -ar 48000
-      -c:s copy
+      "${SUBTITLE_ARGS[@]}"
       -map_metadata 0
       "$TMP_OUTPUT"
     )

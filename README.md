@@ -135,6 +135,8 @@ The tool automatically selects the best container format for optimal compatibili
 - Replace options may change file extensions for compatibility (e.g. `track.m4a` → `track.flac`, `video.mov` → `video.mkv`)
 - Original files are backed up temporarily during replacement, then safely removed
 
+**Subtitles**: Text subtitles become what the new container holds (SRT in `.mkv`, `mov_text` in `.mp4`/`.mov`; styling and attached fonts of ASS are lost there). Picture subtitles (PGS) do not fit into `.mp4`/`.mov`: the conversion fails and the original stays.
+
 ### Smart Resolution Detection
 
 The tool automatically detects video resolution and selects the optimal codec:

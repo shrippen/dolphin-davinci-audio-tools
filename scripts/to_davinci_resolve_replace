@@ -8,6 +8,8 @@ KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
 NOTIFY="${NOTIFY:-/usr/bin/notify-send}"
 # shellcheck source=lib_batch_progress.sh
 source "$SCRIPT_DIR/lib_batch_progress.sh"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
 
 is_valid_file() {
     local input_file="$1"
@@ -133,13 +135,14 @@ for INPUT in "${QUEUE[@]}"; do
 
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.mov")"
 
+  set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
   if [[ "$MODE" == "dnxhd" ]]; then
     ffmpeg_ok=true
     ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
       -map 0 \
       -c:v "$CODEC" -b:v "$BITRATE" -r "$FRAME_RATE" -pix_fmt yuv422p \
       -c:a pcm_s24le -ar 48000 \
-      -c:s copy \
+      "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT" || ffmpeg_ok=false
   else
@@ -148,7 +151,7 @@ for INPUT in "${QUEUE[@]}"; do
       -map 0 \
       -c:v "$CODEC" -profile:v "$PROFILE" -r "$FRAME_RATE" -pix_fmt yuv422p \
       -c:a pcm_s24le -ar 48000 \
-      -c:s copy \
+      "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT" || ffmpeg_ok=false
   fi

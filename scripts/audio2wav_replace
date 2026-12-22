@@ -53,11 +53,12 @@ for INPUT in "${QUEUE[@]}"; do
   output_filename="$BASENAME"
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${EXT}")"
 
+  set_subtitle_args "$INPUT" "${TMP_OUTPUT##*.}"
   if ! ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
       -map 0:v:0 -map 0:a:0 -map 0:s? \
       -c:v copy \
       -c:a pcm_s16le -ar 48000 \
-      -c:s copy \
+      "${SUBTITLE_ARGS[@]}" \
       -map_metadata 0 \
       "$TMP_OUTPUT"; then
     $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (FFmpeg error)"
