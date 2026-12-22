@@ -29,10 +29,9 @@ for INPUT in "$@"; do
     continue
   fi
 
-  # .wav holds one track; the others would be lost.
-  tracks=$(count_audio_tracks "$INPUT")
-  if [[ "$tracks" -gt 1 ]]; then
-    $NOTIFY "Audio→WAV" "Skipped: $BASENAME ($tracks audio tracks, .wav holds only one)"
+  set_audio_maps "$INPUT"
+  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    $NOTIFY "Audio→WAV" "Skipped: $BASENAME ($UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost)"
     continue
   fi
 
@@ -54,8 +53,20 @@ for INPUT in "${QUEUE[@]}"; do
   NEW_BASENAME="${NAME}.wav"
   TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.wav")"
 
+  # Several tracks become channels of the one track a .wav holds.
+  SOUND_ARGS=(-map 0:a:0)
+  has_all_sound=has_all_tracks
+  TRACK_NOTE=""
+  tracks=$(count_audio_tracks "$INPUT")
+  if [[ "$tracks" -gt 1 ]]; then
+    set_polywav_args "$INPUT"
+    SOUND_ARGS=("${POLYWAV_ARGS[@]}")
+    has_all_sound=has_all_channels
+    TRACK_NOTE=" ($tracks tracks as $(count_audio_channels "$INPUT") channels)"
+  fi
+
   if ! ffmpeg_with_batch_progress $FFMPEG -y -i "$INPUT" \
-      -map 0:a:0 \
+      "${SOUND_ARGS[@]}" \
       -c:a pcm_s16le -ar 48000 \
       -map_metadata 0 \
       "$TMP_OUTPUT"; then
@@ -65,7 +76,7 @@ for INPUT in "${QUEUE[@]}"; do
     continue
   fi
 
-  if ! is_valid_file "$TMP_OUTPUT" || ! has_all_tracks "$INPUT" "$TMP_OUTPUT"; then
+  if ! is_valid_file "$TMP_OUTPUT" || ! "$has_all_sound" "$INPUT" "$TMP_OUTPUT"; then
     $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (output invalid, original was NOT touched)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance
@@ -79,7 +90,7 @@ for INPUT in "${QUEUE[@]}"; do
     $NOTIFY "Audio→WAV" "Replaced: $BASENAME"
   else
     replace_original_with "$INPUT" "$TMP_OUTPUT" "$NEW_BASENAME"
-    $NOTIFY "Audio→WAV" "Replaced: $BASENAME → $NEW_BASENAME"
+    $NOTIFY "Audio→WAV" "Replaced: $BASENAME → $NEW_BASENAME$TRACK_NOTE"
   fi
 
   batch_progress_advance
