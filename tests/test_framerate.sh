@@ -100,4 +100,38 @@ cat "$MEDIA/part.ts" "$MEDIA/part.ts" >"$MEDIA/joined.ts"
 source "$SCRIPTS/lib_media_helpers.sh"
 check "joined: rate" "25/1" "$(video_frame_rate "$MEDIA/joined.ts")"
 
+# rate_of FILE FFMPEG_ARGS...: the rate chosen for a small video made with these options.
+rate_of() {
+  local file="$MEDIA/$1"
+  shift
+  make_media small.mp4 -f lavfi -i "$1" -bf 0 "${@:2}" -pix_fmt yuv420p -c:v libx264
+  if [[ "$file" != *.mp4 ]]; then
+    ffmpeg -nostdin -v error -y -i "$MEDIA/small.mp4" -c copy "$file"
+  else
+    file="$MEDIA/small.mp4"
+  fi
+  video_frame_rate "$file" | sed 's|/1$||'
+}
+SMALL="testsrc2=s=320x240"
+
+# 24, 30 and 12 pictures a second in turn. .flv holds no duration of a picture: ffmpeg needs
+# more room there than the times tell.
+turns="select='lt(mod(n,104),50)*not(mod(mod(n,104),5))+gte(mod(n,104),50)*lt(mod(n,104),74)*not(mod(mod(n,104)-50,4))
+  +gte(mod(n,104),74)*not(mod(mod(n,104)-74,10))'"
+check "variable .flv: rate" "30" "$(rate_of a.flv "$SMALL:r=120:d=17" -vf "$turns" -fps_mode vfr)"
+
+# Uneven times, copied from .ts into .mkv: ffprobe names 30000/1.
+make_media uneven.ts -f lavfi -i "$SMALL:r=30:d=4" -bf 0 -pix_fmt yuv420p -c:v libx264 \
+  -vf "settb=1/90000,setpts=PTS+301*mod(N\,7)" -fps_mode passthrough -enc_time_base 1/90000
+ffmpeg -nostdin -v error -y -i "$MEDIA/uneven.ts" -c copy "$MEDIA/uneven.mkv"
+check "30000/1 named: rate" "30" "$(video_frame_rate "$MEDIA/uneven.mkv" | sed 's|/1$||')"
+
+# The recorder stalls once, three pictures follow at once: no reason for 240.
+stall="setpts='(N+if(gte(N,200),15)-if(gte(N,200)*lt(N,203),(N-200)*0.95))/30/TB'"
+check "stall: rate" "30" "$(rate_of a.mp4 "$SMALL:r=30:d=13" -vf "$stall" -fps_mode vfr -enc_time_base 1/90000)"
+
+# Faster than 30 for a while, then steady.
+faster="select='lt(n,360)*not(mod(n,2))+gte(n,360)'"
+check "30, then 60: rate" "60" "$(rate_of a.mp4 "$SMALL:r=60:d=12" -vf "$faster" -fps_mode vfr | sed 's|60000/1001|60|')"
+
 finish
