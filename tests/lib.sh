@@ -7,7 +7,8 @@ REPO_DIR="$(dirname "$TESTS_DIR")"
 SCRIPTS="$REPO_DIR/scripts"
 
 # Sandbox: own home and media folder, removed at the end. No window, no real notification.
-SANDBOX="$(mktemp -d)"
+# Stop without it: MEDIA would be /media, which the tests empty.
+SANDBOX="$(mktemp -d)" || exit 1
 trap 'rm -rf "$SANDBOX"' EXIT
 MEDIA="$SANDBOX/media"
 export STUB_LOG="$SANDBOX/calls.log"
