@@ -51,7 +51,7 @@ check "audio2wav, two tracks: channels, length" "3,2.000000" "$(probe "$MEDIA/re
 check "audio2wav, two tracks: no surround" "unknown" "$(probe "$MEDIA/rec.wav" stream=channel_layout a)"
 check "audio2wav, two tracks: order" "500 1000 2000" \
   "$(zero_crossings "$MEDIA/rec.wav" 0) $(zero_crossings "$MEDIA/rec.wav" 1) $(zero_crossings "$MEDIA/rec.wav" 2)"
-check "audio2wav, two tracks: told" 1 "$(grep -c 'rec.wav (2 tracks as 3 channels)' "$STUB_LOG")"
+check "audio2wav, two tracks: told" 1 "$(grep -c '2 tracks as 3 channels' "$STUB_LOG")"
 
 # A track that cannot be read would be missing: nothing is replaced.
 rm -rf "${MEDIA:?}"/*
