@@ -22,19 +22,26 @@ expect() {
 }
 
 MAPS=(-map 1 -c:a aac)
-expect audio2flac_replace song.m4a song.flac "song (1).flac"
-expect audio2wav song.m4a song.wav "song (1).wav"
-expect audio2flac_replace song.m4a song.m4a.bak song.flac
+expect "flac replace" song.m4a song.flac "song (1).flac"
+expect "wav file" song.m4a song.wav "song (1).wav"
+expect "flac replace" song.m4a song.m4a.bak song.flac
 
 MAPS=(-map 1 -c:a pcm_s16le)
-expect audio2aac_replace song.wav song.m4a "song (1).m4a"
-expect audio2wav song.wav song.wav.bak song.wav
+expect "aac replace" song.wav song.m4a "song (1).m4a"
+expect "wav file" song.wav song.wav.bak song.wav
 
 MAPS=(-map 0 -map 1 -c:v libx264 -pix_fmt yuv420p -c:a mp3)
-expect audio2flac_replace clip.mp4 clip.mkv "clip (1).mkv"
-expect audio2flac_replace clip.mkv clip.mkv.bak clip.mkv
-expect audio2aac_replace clip.mp4 clip.mp4.bak clip.mp4
-expect to_davinci_resolve_replace clip.mp4 clip.mov "clip (1).mov"
-expect to_davinci_resolve_replace clip.mov clip.mov.bak clip.mov
+expect "flac replace" clip.mp4 clip.mkv "clip (1).mkv"
+expect "flac replace" clip.mkv clip.mkv.bak clip.mkv
+expect "aac replace" clip.mp4 clip.mp4.bak clip.mp4
+expect "dnx replace" clip.mp4 clip.mov "clip (1).mov"
+expect "dnx replace" clip.mov clip.mov.bak clip.mov
+
+# A link with the new name is another file too.
+rm -rf "${MEDIA:?}"/*
+make_media clip.mp4 -f lavfi -i "testsrc2=s=1920x1080:r=30:d=1" -c:v libx264 -pix_fmt yuv420p
+ln -s clip.mp4 "$MEDIA/clip.mov"
+run_script "dnx replace" "$MEDIA/clip.mp4"
+check "dnx replace clip.mp4, link clip.mov there: files" "clip (1).mov|clip.mov" "$(media_files)"
 
 finish

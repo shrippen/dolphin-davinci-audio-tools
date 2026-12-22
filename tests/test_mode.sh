@@ -24,13 +24,13 @@ expect() {
   done
 }
 
-expect audio2flac_replace video.mov a.mov a.mkv
-expect audio2flac_mkv video.mov a.mov a.mkv
-expect audio2wav sound.wav a.wav a.wav
-expect audio2wav_replace video.mov a.mov a.mov
-expect audio2aac_replace video.mov a.mov a.mov
-expect audio2aac_mkv video.mov a.mov a.mp4
-expect to_davinci_resolve_replace video.mov a.mp4 a.mov
-expect to_davinci_resolve_mov video.mov a.mp4 a.mov
+expect "flac replace" video.mov a.mov a.mkv
+expect "flac new" video.mov a.mov a.mkv
+expect "wav file" sound.wav a.wav a.wav
+expect "wav container" video.mov a.mov a.mov
+expect "aac replace" video.mov a.mov a.mov
+expect "aac new" video.mov a.mov a.mp4
+expect "dnx replace" video.mov a.mp4 a.mov
+expect "dnx new" video.mov a.mp4 a.mov
 
 finish

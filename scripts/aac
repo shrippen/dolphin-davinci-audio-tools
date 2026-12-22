@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Converts sound to AAC (192 kb/s, 48 kHz). A sound file becomes .m4a. A new video is .mp4,
+# or .mov for DNx; a replaced one keeps its container where that can hold AAC.
+#   aac new|replace FILE...
+set -e
+IFS=$'\n\t'
+
+FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
+# shellcheck source=lib_batch_progress.sh
+source "$SCRIPT_DIR/lib_batch_progress.sh"
+
+KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
+
+case "${1:-}" in
+  new) DIALOG_TITLE="Audio → AAC (new file)" ;;
+  replace) DIALOG_TITLE="Audio → AAC (replace)" ;;
+  *) echo "Usage: aac new|replace FILE..." >&2; exit 2 ;;
+esac
+MODE="$1"
+shift
+
+AAC_ARGS=(-c:a aac -b:a 192k -ar 48000)
+REENCODE=no
+
+# Replacing asks once whether files that have AAC already are converted again.
+ask_reencode() {
+  local file list=""
+
+  for file in "$@"; do
+    if [[ -f "$file" ]] && has_aac_audio "$file"; then
+      list+="${file##*/}"$'\n'
+    fi
+  done
+  [[ -n "$list" ]] || return 0
+
+  if "$KDIALOG" --title "Already AAC" --yesno \
+    "The following files already use AAC audio:
+
+$list
+Re-encode anyway (e.g. to fix profile or muxer issues)?"; then
+    REENCODE=yes
+  fi
+}
+
+accept() {
+  local name
+
+  if ! is_valid_file "$1"; then
+    SKIP_REASON="file is corrupted or unreadable"
+    return 1
+  fi
+
+  if ! has_audio_streams "$1"; then
+    SKIP_REASON="no audio streams found"
+    return 1
+  fi
+
+  if [[ "$REENCODE" == no ]] && has_aac_audio "$1"; then
+    SKIP_REASON="already AAC"
+    return 1
+  fi
+
+  # Only a file with a wrong name gets here: .mkv keeps its container.
+  name=$(video_name "$1")
+  if [[ "$MODE" == replace && "${name,,}" != *.mkv ]] && has_mkv_extras "$1"; then
+    SKIP_REASON="it is an .mkv by content, and .${name##*.} cannot hold its attachments or subtitle styles"
+    return 1
+  fi
+}
+
+# video_name FILE: the name a video gets.
+video_name() {
+  local base="${1##*/}"
+  local ext="${base##*.}"
+
+  if [[ "$MODE" == new && $(detect_video_codec "$1") == dnxhd ]]; then
+    echo "${base%.*}.mov"
+    return 0
+  fi
+  if [[ "$MODE" == new ]]; then
+    echo "${base%.*}.mp4"
+    return 0
+  fi
+
+  # Same container as before, unless it cannot hold AAC (.webm, .wmv ...): then .mkv.
+  case "${ext,,}" in
+    mkv | mp4 | m4v | mov | avi | flv | 3gp | ts | mts | m2ts) echo "$base" ;;
+    *) echo "${base%.*}.mkv" ;;
+  esac
+}
+
+plan() {
+  local base="${1##*/}"
+  local ext
+
+  if is_audio_only "$1"; then
+    TARGET_NAME="${base%.*}.m4a"
+    FFMPEG_ARGS=(-map 0:a "${AAC_ARGS[@]}")
+    return 0
+  fi
+
+  TARGET_NAME=$(video_name "$1")
+  ext="${TARGET_NAME##*.}"
+  set_subtitle_args "$1" "$ext"
+  FFMPEG_ARGS=(-map 0 -map -0:d -c:v copy "${AAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}")
+
+  # Packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
+  INPUT_ARGS=(-fflags +genpts)
+
+  # MP4 by another name; the muxer ffmpeg picks for it refuses HEVC.
+  if [[ "${ext,,}" == m4v || "${ext,,}" == 3gp ]]; then
+    FFMPEG_ARGS+=(-f mp4)
+  fi
+}
+
+deliver() { deliver_result "$MODE" "$@"; }
+
+if [[ "$MODE" == replace ]]; then
+  ask_reencode "$@"
+fi
+
+run_batch "Audio→AAC" "$DIALOG_TITLE" "AAC" "$@"

@@ -57,41 +57,57 @@ expect() {
 }
 
 # mov_text into mkv
-expect audio2flac_replace movtext.mp4 a.mp4 a.mkv subrip
-expect audio2flac_mkv movtext.mp4 a.mp4 a.mkv subrip
+expect "flac replace" movtext.mp4 a.mp4 a.mkv subrip
+expect "flac new" movtext.mp4 a.mp4 a.mkv subrip
 
 # mkv subtitles into mov
-expect to_davinci_resolve_replace srt.mkv a.mkv a.mov mov_text
-expect to_davinci_resolve_mov two.mkv a.mkv a.mov "mov_text mov_text"
+expect "dnx replace" srt.mkv a.mkv a.mov mov_text
+expect "dnx new" two.mkv a.mkv a.mov "mov_text mov_text"
 
 # mkv subtitles into mp4; no codec check, the container is chosen by the script
-expect audio2aac_replace srt.mkv a.mkv a.mkv
-expect audio2aac_mkv two.mkv a.mkv a.mp4
+expect "aac replace" srt.mkv a.mkv a.mkv
+expect "aac new" two.mkv a.mkv a.mp4
 
 # an attached font, as styled ass subtitles bring it: mov and mp4 cannot hold it, mkv can
-expect to_davinci_resolve_mov font.mkv a.mkv a.mov "mov_text mov_text"
-expect audio2aac_mkv font.mkv a.mkv a.mp4 "mov_text mov_text"
+expect "dnx new" font.mkv a.mkv a.mov "mov_text mov_text"
+expect "aac new" font.mkv a.mkv a.mp4 "mov_text mov_text"
 
 # Replacing would lose the font and the style of ass for good: skipped, the original stays.
 for source in two.mkv font.mkv; do
   rm -rf "${MEDIA:?}"/*
   : >"$STUB_LOG"
   cp "$SANDBOX/$source" "$MEDIA/a.mkv"
-  run_script to_davinci_resolve_replace "$MEDIA/a.mkv"
-  check "to_davinci_resolve_replace $source: files" "a.mkv" "$(media_files)"
-  check "to_davinci_resolve_replace $source: told" 1 "$(grep -c 'Skipped: a.mkv' "$STUB_LOG")"
+  run_script "dnx replace" "$MEDIA/a.mkv"
+  check "dnx replace $source: files" "a.mkv" "$(media_files)"
+  check "dnx replace $source: told" 1 "$(grep -c 'Skipped: a.mkv' "$STUB_LOG")"
   : >"$STUB_LOG"
 done
-expect audio2aac_replace font.mkv a.mkv a.mkv "subrip ass"
+expect "aac replace" font.mkv a.mkv a.mkv "subrip ass"
+
+# The font stays where .mkv stays .mkv, however the sound is converted.
+for script in "flac replace" "wav container" "aac replace"; do
+  rm -rf "${MEDIA:?}"/*
+  cp "$SANDBOX/font.mkv" "$MEDIA/a.mkv"
+  run_script "$script" "$MEDIA/a.mkv"
+  check "$script font.mkv: attachments" 1 "$(count_streams "$MEDIA/a.mkv" t)"
+done
+
+# An .mkv under another name: MP4 cannot take the font.
+rm -rf "${MEDIA:?}"/*
+cp "$SANDBOX/font.mkv" "$MEDIA/a.mp4"
+before=$(cksum <"$MEDIA/a.mp4")
+run_script "aac replace" "$MEDIA/a.mp4"
+check "aac replace, .mkv named a.mp4: original" "$before" "$(cksum <"$MEDIA/a.mp4")"
+: >"$STUB_LOG"
 
 # same container: kept as they are
-expect audio2wav_replace movtext.mp4 a.mp4 a.mp4 mov_text
-expect audio2wav_replace srt.mkv a.mkv a.mkv subrip
-expect audio2flac_replace two.mkv a.mkv a.mkv "subrip ass"
+expect "wav container" movtext.mp4 a.mp4 a.mp4 mov_text
+expect "wav container" srt.mkv a.mkv a.mkv subrip
+expect "flac replace" two.mkv a.mkv a.mkv "subrip ass"
 
 # no subtitles
-expect audio2flac_replace plain.mkv a.mkv a.mkv
-expect to_davinci_resolve_mov plain.mkv a.mkv a.mov
+expect "flac replace" plain.mkv a.mkv a.mkv
+expect "dnx new" plain.mkv a.mkv a.mov
 
 # upper case extension; no script converts between containers into one, so ask the helper
 source "$SCRIPTS/lib_media_helpers.sh"

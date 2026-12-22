@@ -31,23 +31,23 @@ expect() {
   check "$1 $2: video streams" "$pictures" "$(count_streams "$MEDIA/${3%%|*}" v)"
 }
 
-expect audio2flac_replace "a b.m4a" "a b.flac" flac
-expect audio2flac_replace "a b.mp4" "a b.mkv" flac
-expect audio2flac_mkv "a b.m4a" "a b.flac|a b.m4a" flac
-expect audio2flac_mkv "a b.mp4" "a b.mkv|a b.mp4" flac
-expect audio2wav "a b.m4a" "a b.wav" pcm_s16le
-expect audio2wav_replace "a b.mp4" "a b.mp4" pcm_s16le
-expect audio2aac_replace "a b.mov" "a b.mov" aac
-expect audio2aac_replace "a b.wav" "a b.m4a" aac
-expect audio2aac_mkv "a b.mov" "a b.mp4|a b.mov" aac
-expect audio2aac_mkv "a b.wav" "a b.m4a|a b.wav" aac
-expect to_davinci_resolve_replace "a b.mp4" "a b.mov" pcm_s24le
-expect to_davinci_resolve_mov "a b.mp4" "a b.mov|a b.mp4" pcm_s24le
+expect "flac replace" "a b.m4a" "a b.flac" flac
+expect "flac replace" "a b.mp4" "a b.mkv" flac
+expect "flac new" "a b.m4a" "a b.flac|a b.m4a" flac
+expect "flac new" "a b.mp4" "a b.mkv|a b.mp4" flac
+expect "wav file" "a b.m4a" "a b.wav" pcm_s16le
+expect "wav container" "a b.mp4" "a b.mp4" pcm_s16le
+expect "aac replace" "a b.mov" "a b.mov" aac
+expect "aac replace" "a b.wav" "a b.m4a" aac
+expect "aac new" "a b.mov" "a b.mp4|a b.mov" aac
+expect "aac new" "a b.wav" "a b.m4a|a b.wav" aac
+expect "dnx replace" "a b.mp4" "a b.mov" pcm_s24le
+expect "dnx new" "a b.mp4" "a b.mov|a b.mp4" pcm_s24le
 
 # AAC again only if the user says so.
 reset "a b.mp4"
 before=$(cksum <"$MEDIA/a b.mp4")
-KDIALOG_ANSWER=1 run_script audio2aac_replace "$MEDIA/a b.mp4"
-check "audio2aac_replace, no to AAC again" "$before" "$(cksum <"$MEDIA/a b.mp4")"
+KDIALOG_ANSWER=1 run_script "aac replace" "$MEDIA/a b.mp4"
+check "aac replace, no to AAC again" "$before" "$(cksum <"$MEDIA/a b.mp4")"
 
 finish

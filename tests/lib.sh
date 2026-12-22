@@ -48,11 +48,12 @@ make_media() {
   ffmpeg -nostdin -v error -y "$@" "$file" || fail "make_media $file"
 }
 
-# run_script SCRIPT ARGS...  The scripts must end with 0 whatever happens to single files.
+# run_script "SCRIPT CHOICE" FILES...  e.g. run_script "flac new" a.mp4. The scripts must end
+# with 0 whatever happens to single files.
 run_script() {
-  local script="$1"
+  local script="${1% *}" choice="${1#* }"
   shift
-  "$SCRIPTS/$script" "$@" >"$SANDBOX/out.log" 2>&1 || fail "$script ended with $?"
+  "$SCRIPTS/$script" "$choice" "$@" >"$SANDBOX/out.log" 2>&1 || fail "$script $choice ended with $?"
 }
 
 # probe FILE SECTION=FIELD [STREAMS]  e.g. probe a.mkv stream=codec_name a -> "aac aac"

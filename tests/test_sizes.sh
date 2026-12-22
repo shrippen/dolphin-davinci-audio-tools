@@ -37,7 +37,7 @@ expect() {
   rm -rf "${MEDIA:?}"/*
 }
 
-for script in to_davinci_resolve_replace to_davinci_resolve_mov; do
+for script in "dnx replace" "dnx new"; do
   source_video "1920x1080.mkv" 1920x1080
   expect "$script" "1920x1080.mkv" "$HD" DNxHD
 

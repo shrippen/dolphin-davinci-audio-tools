@@ -23,7 +23,7 @@ convert() {
   run_script "$script" "$MEDIA/$source"
 }
 
-for script in to_davinci_resolve_replace to_davinci_resolve_mov; do
+for script in "dnx replace" "dnx new"; do
   for rate in 24 25 30000/1001 60; do
     for ext in mp4 mkv; do
       picture=(-f lavfi -i "testsrc2=s=1920x1080:r=$rate:d=1")

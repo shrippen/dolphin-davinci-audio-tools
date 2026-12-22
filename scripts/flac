@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Converts sound to FLAC (16 bit, 48 kHz): a video becomes .mkv, a sound file .flac.
+#   flac new|replace FILE...
+set -e
+IFS=$'\n\t'
+
+FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
+# shellcheck source=lib_batch_progress.sh
+source "$SCRIPT_DIR/lib_batch_progress.sh"
+
+case "${1:-}" in
+  new) DIALOG_TITLE="Audio → FLAC (new file)" ;;
+  replace) DIALOG_TITLE="Audio → FLAC (replace)" ;;
+  *) echo "Usage: flac new|replace FILE..." >&2; exit 2 ;;
+esac
+MODE="$1"
+shift
+
+FLAC_ARGS=(-c:a flac -sample_fmt s16 -ar 48000)
+
+accept() {
+  local tracks
+
+  if ! is_valid_file "$1"; then
+    SKIP_REASON="file is corrupted or unreadable"
+    return 1
+  fi
+
+  tracks=$(count_audio_tracks "$1")
+  if [[ "$tracks" -eq 0 ]]; then
+    SKIP_REASON="no audio streams found"
+    return 1
+  fi
+
+  # .flac holds one track; the others would be lost.
+  if is_audio_only "$1" && [[ "$tracks" -gt 1 ]]; then
+    SKIP_REASON="$tracks audio tracks, .flac holds only one"
+    return 1
+  fi
+
+  set_audio_maps "$1"
+  if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
+    SKIP_REASON="FFmpeg cannot read its sound"
+    return 1
+  fi
+  if [[ "$MODE" == replace && "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost — use “Audio to FLAC (new file)” instead"
+    return 1
+  fi
+}
+
+plan() {
+  local base="${1##*/}"
+
+  set_audio_maps "$1"
+  if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
+    NOTE=" — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read"
+  fi
+
+  if is_audio_only "$1"; then
+    TARGET_NAME="${base%.*}.flac"
+    FFMPEG_ARGS=("${AUDIO_MAPS[@]}" "${FLAC_ARGS[@]}")
+    return 0
+  fi
+
+  TARGET_NAME="${base%.*}.mkv"
+  set_subtitle_args "$1" mkv
+  FFMPEG_ARGS=(
+    -map 0:v:0 "${AUDIO_MAPS[@]}" -map "0:s?" -map "0:t?"
+    -c:v copy "${FLAC_ARGS[@]}" "${SUBTITLE_ARGS[@]}"
+  )
+}
+
+deliver() { deliver_result "$MODE" "$@"; }
+
+run_batch "Audio→FLAC" "$DIALOG_TITLE" "FLAC" "$@"

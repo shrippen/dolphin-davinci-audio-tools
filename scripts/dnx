@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Converts video to DNxHD or DNxHR SQ with PCM sound (24 bit, 48 kHz) in .mov.
+#   dnx new|replace FILE...
+set -e
+IFS=$'\n\t'
+
+FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib_media_helpers.sh
+source "$SCRIPT_DIR/lib_media_helpers.sh"
+# shellcheck source=lib_batch_progress.sh
+source "$SCRIPT_DIR/lib_batch_progress.sh"
+
+case "${1:-}" in
+  new | replace) ;;
+  *) echo "Usage: dnx new|replace FILE..." >&2; exit 2 ;;
+esac
+MODE="$1"
+shift
+
+# DNxHD 185M takes exactly this picture; DNxHR any size down to its minimum.
+DNXHD_SIZE="1920x1080"
+DNXHR_MIN_WIDTH=256
+DNXHR_MIN_HEIGHT=120
+
+accept() {
+  local size
+
+  if ! is_valid_file "$1"; then
+    SKIP_REASON="file is corrupted or unreadable"
+    return 1
+  fi
+
+  if ! has_video_streams "$1"; then
+    SKIP_REASON="no video streams — DNx conversion requires video"
+    return 1
+  fi
+
+  if [[ "$MODE" == replace ]] && has_mkv_extras "$1"; then
+    SKIP_REASON=".mov cannot hold its attachments or subtitle styles — use “Convert to DNxHD/DNxHR (.mov)” to keep the original"
+    return 1
+  fi
+
+  size=$(video_size "$1")
+  if [[ ! "$size" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]]; then
+    SKIP_REASON="picture size not found"
+    return 1
+  fi
+
+  if [[ "${size%x*}" -lt $DNXHR_MIN_WIDTH || "${size#*x}" -lt $DNXHR_MIN_HEIGHT ]]; then
+    SKIP_REASON="$size is below the DNxHR minimum of ${DNXHR_MIN_WIDTH}x${DNXHR_MIN_HEIGHT}"
+    return 1
+  fi
+}
+
+plan() {
+  local base="${1##*/}"
+  local size variant
+  size=$(video_size "$1")
+
+  BP_ACTION="DNxHR SQ"
+  variant=(-profile:v dnxhr_sq)
+  if [[ "$size" == "$DNXHD_SIZE" ]]; then
+    BP_ACTION="DNxHD"
+    variant=(-b:v 185M)
+  fi
+
+  NOTE=" ($BP_ACTION, $size)"
+  TARGET_NAME="${base%.*}.mov"
+  set_subtitle_args "$1" mov
+  FFMPEG_ARGS=(
+    -map 0
+    -c:v dnxhd "${variant[@]}" -r "$(video_frame_rate "$1")" -pix_fmt yuv422p
+    -c:a pcm_s24le -ar 48000 "${SUBTITLE_ARGS[@]}"
+  )
+}
+
+deliver() { deliver_result "$MODE" "$@"; }
+
+run_batch "Davinci Resolve" "Davinci Resolve conversion" "DNx" "$@"

@@ -169,6 +169,25 @@ detect_video_codec() {
     fi
 }
 
+# video_size FILE: the picture as ffmpeg writes it, e.g. 1920x1080; "x" if there is none.
+video_size() {
+    local width height rotation
+    width=$(_video_field "$1" stream=width)
+    height=$(_video_field "$1" stream=height)
+
+    # Phones store portrait video lying down plus a rotation. ffmpeg turns the picture when
+    # converting, so the sides swap.
+    rotation=$(_video_field "$1" stream_side_data=rotation)
+    case "${rotation#-}" in
+    90 | 270) echo "${height}x${width}" ;;
+    *) echo "${width}x${height}" ;;
+    esac
+}
+
+_video_field() {
+    ffprobe -v error -select_streams v:0 -show_entries "$2" -of default=nw=1:nk=1 "$1" 2>/dev/null | head -1
+}
+
 # copy_file_mode SOURCE TARGET: the result keeps the permissions of the original,
 # not the 600 of mktemp. Ignores failure, e.g. on exFAT or NTFS.
 copy_file_mode() {
@@ -198,18 +217,44 @@ replace_original_with() {
     local tmp_output="$2"
     local new_basename="$3"
 
-    local dir
+    local dir original_basename
     dir="$(dirname "$original")"
+    original_basename="$(basename "$original")"
 
     # Same file, also as REC.WAV and REC.wav where the file system ignores case (exFAT).
-    if [[ "$dir/$new_basename" -ef "$original" ]]; then
+    # A link of another name to the original is not meant.
+    if [[ "${new_basename,,}" == "${original_basename,,}" && "$dir/$new_basename" -ef "$original" ]]; then
         mv -f "$tmp_output" "$original" || return 1
-        basename "$original"
+        echo "$original_basename"
         return 0
     fi
 
     new_basename=$(get_unique_filename "$dir" "${new_basename%.*}" "${new_basename##*.}")
     mv "$tmp_output" "$dir/$new_basename" || return 1
-    rm -f "$original"
+    if ! rm -f "$original"; then
+        rm -f "$dir/$new_basename"
+        return 1
+    fi
     echo "$new_basename"
+}
+
+# deliver_result new|replace ORIGINAL RESULT NAME: checks the result, puts it beside the
+# original or in its place and prints the name it got. On failure the original is untouched.
+deliver_result() {
+    local mode="$1" original="$2" result="$3" name="$4"
+    local dir
+    dir="$(dirname "$original")"
+
+    is_valid_file "$result" || return 1
+    copy_file_mode "$original" "$result"
+
+    if [[ "$mode" == replace ]]; then
+        has_all_tracks "$original" "$result" || return 1
+        replace_original_with "$original" "$result" "$name"
+        return
+    fi
+
+    name=$(get_unique_filename "$dir" "${name%.*}" "${name##*.}")
+    mv "$result" "$dir/$name" || return 1
+    echo "$name"
 }

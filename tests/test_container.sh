@@ -17,7 +17,7 @@ expect() {
   rm -rf "${MEDIA:?}"/*
   make_media "$source" "${SOURCE[@]}" "$@"
 
-  run_script audio2aac_replace "$MEDIA/$source"
+  run_script "aac replace" "$MEDIA/$source"
 
   check "$source: files" "$result" "$(media_files)"
   check "$source: container" "$format" "$(ffprobe -v error -show_entries format=format_name -of default=nk=1:nw=1 "$MEDIA/$result")"
@@ -53,7 +53,7 @@ expect a.mpg a.mkv "$MATROSKA" mpeg2video -c:v mpeg2video -bf 2 -c:a mp2
 rm -rf "${MEDIA:?}"/*
 make_media a.webm "${SOURCE[@]}" -c:v libvpx -c:a libvorbis
 echo "another file" >"$MEDIA/a.mkv"
-run_script audio2aac_replace "$MEDIA/a.webm"
+run_script "aac replace" "$MEDIA/a.webm"
 check "a.webm, a.mkv there: files" "a (1).mkv|a.mkv" "$(media_files)"
 check "a.webm, a.mkv there: content" "another file" "$(head -c 12 "$MEDIA/a.mkv")"
 

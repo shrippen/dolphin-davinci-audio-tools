@@ -45,12 +45,12 @@ has() {
 logs() { find "${1:-$LOG_DIR}" -type f 2>/dev/null; }
 
 # Every script: the message names the log, the log holds file and error.
-for script in audio2flac_replace audio2flac_mkv audio2wav audio2wav_replace \
-  audio2aac_replace audio2aac_mkv to_davinci_resolve_replace to_davinci_resolve_mov; do
+for script in "flac replace" "flac new" "wav file" "wav container" \
+  "aac replace" "aac new" "dnx replace" "dnx new"; do
   reset
   case "$script" in
-    audio2wav) name="a b.m4a"; make_media "$name" "${TONE[@]}" -c:a aac ;;
-    audio2aac_*) name="a b.mkv"; video "$name" flac ;;
+    "wav file") name="a b.m4a"; make_media "$name" "${TONE[@]}" -c:a aac ;;
+    "aac "*) name="a b.mkv"; video "$name" flac ;;
     *) name="a b.mp4"; video "$name" ;;
   esac
   FFMPEG="$BROKEN" run_script "$script" "$MEDIA/$name"
@@ -68,21 +68,21 @@ check "log name: date, time, PID" 1 "$(basename "$log" | grep -cE '^[0-9]{8}-[0-
 reset
 video "a b.mp4"
 video "c d.mp4"
-FFMPEG="$BROKEN" run_script audio2flac_mkv "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
+FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
 check "one log per run" 1 "$(logs | grep -c .)"
 check "both failures in it" 2 "$(grep -c 'stub: cannot convert' "$(logs)")"
 
 # A real ffmpeg error: WebM cannot hold PCM sound.
 reset
 make_media "a b.webm" "${PICTURE[@]}" "${TONE[@]}" -c:v libvpx -c:a libopus
-run_script audio2wav_replace "$MEDIA/a b.webm"
+run_script "wav container" "$MEDIA/a b.webm"
 has "real error: message names the log" "— log: $LOG_DIR/" "$STUB_LOG"
 has "real error: log holds ffmpeg's words" "WebM" "$(logs)"
 
 # Success leaves no log and no folder, and still moves the progress bar.
 reset
 video "a b.mp4"
-run_script audio2flac_mkv "$MEDIA/a b.mp4"
+run_script "flac new" "$MEDIA/a b.mp4"
 check "success: no log folder" no "$([[ -e "$LOG_DIR" ]] && echo yes || echo no)"
 has "success: progress" "value 100" "$STUB_LOG"
 check "no temporary files left" "" "$(ls -A "$TMPDIR")"
@@ -106,7 +106,7 @@ check "status and progress" "tick 1 status 3" "$(paste -sd' ' <<<"$ticks")"
 export XDG_STATE_HOME="$SANDBOX/state"
 reset
 video "a b.mp4"
-FFMPEG="$BROKEN" run_script audio2flac_mkv "$MEDIA/a b.mp4"
+FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4"
 check "XDG_STATE_HOME: log there" 1 "$(logs "$XDG_STATE_HOME/$APP" | grep -c .)"
 check "XDG_STATE_HOME: none in HOME" 0 "$(logs | grep -c .)"
 
@@ -116,9 +116,9 @@ video "a b.mp4"
 video "c d.mp4"
 mkdir -p "$XDG_STATE_HOME"
 : >"$XDG_STATE_HOME/$APP"
-FFMPEG="$BROKEN" run_script audio2flac_mkv "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
+FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
 check "unwritable: old message" \
-  "notify Audio→FLAC Conversion failed: c d.mp4 (FFmpeg error)" "$(grep 'c d.mp4' "$STUB_LOG" | grep '^notify')"
+  "notify Audio→FLAC Conversion failed: c d.mp4 (FFmpeg error, original was NOT touched)" "$(grep 'c d.mp4' "$STUB_LOG" | grep '^notify')"
 check "unwritable: no noise" 0 "$(grep -c "$APP" "$SANDBOX/out.log")"
 
 # Uninstalling removes the logs and says so.

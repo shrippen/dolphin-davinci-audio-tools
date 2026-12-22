@@ -2,20 +2,19 @@
 # Shared KDE batch progress dialog for multi-file conversions.
 # Progress and ETA are weighted by media duration, not file count.
 #
-# Usage:
-#   source "$SCRIPT_DIR/lib_batch_progress.sh"
-#   batch_progress_start "Title" "FLAC" "${FILES[@]}"
-#   trap 'batch_progress_close' EXIT
-#   for ...; do
-#     ffmpeg_with_batch_progress ffmpeg -y -i "$IN" ... "$OUT"
-#     batch_progress_advance
-#   done
-#   batch_progress_close
+# A format script defines three functions and calls run_batch NAME TITLE ACTION FILE...:
+#   accept INPUT              0 to convert; 1 to skip, with the cause in SKIP_REASON
+#   plan INPUT                sets TARGET_NAME (the wanted file name) and FFMPEG_ARGS (the
+#                             options between input and output); may set INPUT_ARGS (before
+#                             the input), NOTE (added to the message) and BP_ACTION
+#   deliver INPUT TMP NAME    puts the result in place, prints the name it got
 #
 # Note: callers often set IFS=$'\n\t'. This library must not rely on
 # word-splitting on spaces (kdialog dbus refs contain a space).
 
 BP_KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
+NOTIFY="${NOTIFY:-/usr/bin/notify-send}"
+BP_NOTIFY_TITLE=""
 BP_QDBUS=""
 BP_DBUS_SERVICE=""
 BP_DBUS_PATH=""
@@ -341,4 +340,103 @@ ffmpeg_with_batch_progress() {
   rm -f "$err_file"
 
   return "$ec"
+}
+
+# A missing or failing notification must not end the batch.
+_bp_notify() {
+  "$NOTIFY" "$BP_NOTIFY_TITLE" "$1" || true
+}
+
+# Convert one file of the queue and tell how it went. Never fails.
+_bp_convert() {
+  local input="$1"
+  local base="${input##*/}"
+  local dir ext tmp name
+  dir="$(dirname "$input")"
+
+  INPUT_ARGS=()
+  FFMPEG_ARGS=()
+  NOTE=""
+  plan "$input"
+  batch_progress_tick 0 1
+
+  # ffmpeg picks the container by the extension.
+  ext="${TARGET_NAME##*.}"
+  if [[ "$ext" == "$TARGET_NAME" ]]; then
+    ext="mkv"
+  fi
+
+  if ! tmp="$(mktemp --tmpdir="$dir" ".${base%.*}.XXXXXX.$ext")"; then
+    _bp_notify "Conversion failed: $base (cannot write to its folder)"
+    return 0
+  fi
+
+  if ! ffmpeg_with_batch_progress "$FFMPEG" -y "${INPUT_ARGS[@]}" -i "$input" \
+    "${FFMPEG_ARGS[@]}" -map_metadata 0 "$tmp"; then
+    rm -f "$tmp"
+    _bp_notify "Conversion failed: $base (FFmpeg error, original was NOT touched)$(batch_log_hint)"
+    return 0
+  fi
+
+  if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
+    rm -f "$tmp"
+    _bp_notify "Conversion failed: $base (result unusable or not storable, original was NOT touched)"
+    return 0
+  fi
+
+  _bp_report "$input" "$name"
+}
+
+# _bp_report INPUT NAME: e.g. "Created: a (1).mkv (renamed to avoid overwrite)"
+_bp_report() {
+  local base="${1##*/}"
+  local name="$2"
+  local text="Replaced: $base → $name"
+
+  if [[ "$name" == "$base" ]]; then
+    text="Replaced: $base"
+  elif [[ -e "$1" ]]; then
+    text="Created: $name"
+  fi
+
+  if [[ "$name" != "$TARGET_NAME" && "$name" != "$base" ]]; then
+    text+=" (renamed to avoid overwrite)"
+  fi
+  _bp_notify "$text$NOTE"
+}
+
+# run_batch NAME TITLE ACTION FILE...: the run every format shares, see the top of this file.
+# E.g. run_batch "Audio→FLAC" "Audio → FLAC (new file)" "FLAC" a.mp4 b.mp4
+run_batch() {
+  BP_NOTIFY_TITLE="$1"
+  local title="$2"
+  local action="$3"
+  shift 3
+
+  local queue=() input
+  for input in "$@"; do
+    [[ -f "$input" ]] || continue
+
+    SKIP_REASON=""
+    if ! accept "$input"; then
+      _bp_notify "Skipped: ${input##*/} ($SKIP_REASON)"
+      continue
+    fi
+    queue+=("$input")
+  done
+
+  if [[ ${#queue[@]} -eq 0 ]]; then
+    return 0
+  fi
+
+  batch_progress_start "$title" "$action" "${queue[@]}"
+  trap 'batch_progress_close' EXIT
+
+  for input in "${queue[@]}"; do
+    _bp_convert "$input"
+    batch_progress_advance
+  done
+
+  batch_progress_close
+  trap - EXIT
 }

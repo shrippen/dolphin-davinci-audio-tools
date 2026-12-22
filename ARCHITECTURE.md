@@ -60,7 +60,7 @@ file or in place of the original, WAV always in place.
 | Change | Touch |
 |---|---|
 | A new format | A new `scripts/<format>`, its entries in `servicemenus/`, README and landing page |
-| Other ffmpeg options for one format | That `scripts/<format>` only (today: both scripts of the pair) |
+| Other ffmpeg options for one format | That `scripts/<format>` only |
 | A new check on a file (stream, codec, size) | `scripts/lib_media_helpers.sh` |
 | When an original may be replaced | `scripts/lib_media_helpers.sh` only |
 | The progress dialog or the remaining-time text | `scripts/lib_batch_progress.sh` |
@@ -69,15 +69,5 @@ file or in place of the original, WAV always in place.
 
 ## Known deviations
 
-- `audio2wav_replace` overwrites the original by hand; the AAC and DNx scripts do not check
-  with ffprobe that the result is readable (`AUDIT.md`, finding 1).
-- The two DNx scripts do not use `lib_media_helpers.sh` and carry their own copies; the
-  duration of a file is read in `lib_batch_progress.sh` (`AUDIT.md`, finding 2).
-- Every format has two scripts, one per menu entry (eight in all). The FLAC, AAC and DNx
-  pairs repeat the format's checks and ffmpeg options, the DNx pair most
-  (`AUDIT.md`, findings 3 and 4); the names of the WAV pair do not say what sets the two
-  apart (`AUDIT.md`, finding 6). To be solved by one script per format, not by a shared
-  file per pair or new names as the findings propose.
-- All eight scripts repeat the run of a batch around their ffmpeg call instead of leaving
-  it to `lib_batch_progress.sh` (`AUDIT.md`, finding 4).
+- The duration of a file is read in `lib_batch_progress.sh` (`AUDIT.md`, finding 2).
 - The needed programs are listed in four places (`AUDIT.md`, finding 8).
