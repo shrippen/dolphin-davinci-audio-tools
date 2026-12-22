@@ -7,6 +7,9 @@
 /structure.baseline export-ignore
 /AUDIT.md export-ignore
 
+# Not part of release archives: tests.
+/tests export-ignore
+
 # Not part of release archives: rule files for agents.
 /CLAUDE.md export-ignore
 /ARCHITECTURE.md export-ignore

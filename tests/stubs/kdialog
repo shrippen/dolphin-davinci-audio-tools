@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stand-in for kdialog: logs the call; a progress bar answers with a D-Bus reference,
+# a question with yes (KDIALOG_ANSWER=1 for no).
+printf 'kdialog %s\n' "$*" >>"$STUB_LOG"
+if [[ " $* " == *" --progressbar "* ]]; then
+  echo "org.kde.kdialog-1 /ProgressDialog"
+  exit 0
+fi
+exit "${KDIALOG_ANSWER:-0}"

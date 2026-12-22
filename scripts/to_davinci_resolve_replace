@@ -4,8 +4,8 @@ IFS=$'\n\t'
 
 FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KDIALOG="/usr/bin/kdialog"
-NOTIFY="/usr/bin/notify-send"
+KDIALOG="${KDIALOG:-/usr/bin/kdialog}"
+NOTIFY="${NOTIFY:-/usr/bin/notify-send}"
 # shellcheck source=lib_batch_progress.sh
 source "$SCRIPT_DIR/lib_batch_progress.sh"
 
