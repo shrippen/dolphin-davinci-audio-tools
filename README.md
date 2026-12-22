@@ -156,6 +156,7 @@ The tool automatically detects video resolution and selects the optimal codec:
 ### Progress Tracking
 
 All conversions include:
+- **Cancel**: Stops FFmpeg, removes the unfinished file and leaves the remaining files alone
 - **Single Batch Dialog**: One progress window for the whole selection (does not reopen per file)
 - **Pending File List**: Shows remaining conversions in the dialog label
 - **Duration-based ETA**: Rough remaining time weighted by media length, not file count

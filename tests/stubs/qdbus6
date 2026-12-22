@@ -1,3 +1,11 @@
 #!/usr/bin/env bash
-# Stand-in for qdbus6: only logs the call.
+# Stand-in for qdbus6: logs the call. The Cancel button counts as pressed once a call that
+# matches QDBUS_CANCEL_ON is in the log.
 printf 'qdbus %s\n' "$*" >>"$STUB_LOG"
+if [[ "$*" == *.wasCancelled ]]; then
+  if [[ -n "${QDBUS_CANCEL_ON:-}" ]] && grep -q "$QDBUS_CANCEL_ON" "$STUB_LOG"; then
+    echo true
+  else
+    echo false
+  fi
+fi
