@@ -64,6 +64,8 @@ for INPUT in "${QUEUE[@]}"; do
     continue
   fi
 
+  copy_file_mode "$INPUT" "$TMP_OUTPUT"
+
   if ! is_valid_file "$TMP_OUTPUT" || ! has_all_tracks "$INPUT" "$TMP_OUTPUT"; then
     $NOTIFY "Audio→WAV" "Conversion failed: $BASENAME (output invalid, original was NOT touched)"
     rm -f "$TMP_OUTPUT"
