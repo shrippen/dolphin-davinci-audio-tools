@@ -99,9 +99,10 @@ replace_original_with() {
     local dir
     dir="$(dirname "$original")"
 
-    if [[ "$new_basename" == "$(basename "$original")" ]]; then
+    # Same file, also as REC.WAV and REC.wav where the file system ignores case (exFAT).
+    if [[ "$dir/$new_basename" -ef "$original" ]]; then
         mv -f "$tmp_output" "$original" || return 1
-        echo "$new_basename"
+        basename "$original"
         return 0
     fi
 
