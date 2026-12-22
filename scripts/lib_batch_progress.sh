@@ -34,7 +34,7 @@ BP_LAST_UI_WALL=0
 BP_CANCELLED=0
 BP_CAN_CANCEL=0
 BP_CANCEL_POLL_SEC=1
-BP_FAILED=0
+BP_NOT_DONE=0
 
 # What runs now, for the clean-up when the script is ended.
 BP_FFMPEG_PID=""
@@ -431,6 +431,7 @@ _bp_convert() {
   FFMPEG_ARGS=()
   NOTE=""
   if ! plan "$input"; then
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Skipped: $base ($SKIP_REASON)"
     return 0
   fi
@@ -438,7 +439,7 @@ _bp_convert() {
 
   # Not named after the input: that name can be too long already.
   if ! tmp="$(mktemp --tmpdir="$dir" --suffix=".$(container_of "$TARGET_NAME")" .converting.XXXXXX)"; then
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (cannot write to its folder)"
     return 0
   fi
@@ -451,14 +452,14 @@ _bp_convert() {
     if ((BP_CANCELLED)); then
       return 0
     fi
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (FFmpeg error, original was NOT touched)$(batch_log_hint)"
     return 0
   fi
 
   if ! name=$(deliver "$input" "$tmp" "$TARGET_NAME"); then
     rm -f "$tmp"
-    BP_FAILED=$((BP_FAILED + 1))
+    BP_NOT_DONE=$((BP_NOT_DONE + 1))
     _bp_notify "Conversion failed: $base (result unusable or not storable, original was NOT touched)"
     return 0
   fi
@@ -520,7 +521,7 @@ run_batch() {
       _bp_convert "$input"
     fi
     if ((BP_CANCELLED)); then
-      _bp_notify "Cancelled ($((BP_INDEX - BP_FAILED)) of $BP_COUNT files done, the others were NOT touched)"
+      _bp_notify "Cancelled ($((BP_INDEX - BP_NOT_DONE)) of $BP_COUNT files done, the others were NOT touched)"
       break
     fi
     batch_progress_advance
