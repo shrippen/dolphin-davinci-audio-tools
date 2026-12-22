@@ -81,7 +81,7 @@ for INPUT in "${QUEUE[@]}"; do
   fi
 
   if ! ffmpeg_with_batch_progress $FFMPEG "${ffmpeg_args[@]}"; then
-    $NOTIFY "Audio→FLAC" "Conversion failed: $BASENAME (FFmpeg error)"
+    $NOTIFY "Audio→FLAC" "Conversion failed: $BASENAME (FFmpeg error)$(batch_log_hint)"
     rm -f "$TMP_OUTPUT"
     batch_progress_advance
     continue
