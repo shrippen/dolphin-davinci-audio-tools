@@ -49,7 +49,7 @@ make_iphone() {
   rm -rf "${MEDIA:?}"/*
   : >"$STUB_LOG"
   make_media phone.mp4 "${PICTURE[@]}" "${TRACKS[@]}" -map 0 -map 1 -map 2 -c:v libx264 -c:a aac
-  perl -0777 -pi -e 's/(mp4a.*?)mp4a/$1apac/s' "$MEDIA/phone.mp4"
+  perl -0777 -pi -e 's/(esds.*?)mp4a(.*?)esds/$1apac$2none/s' "$MEDIA/phone.mp4"
   mv "$MEDIA/phone.mp4" "$MEDIA/phone.mov"
 }
 
