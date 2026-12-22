@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the tests: syntax of all scripts, then every tests/test_*.sh. Needs bash, perl and ffmpeg.
+# Runs the tests: syntax of all scripts, then every tests/test_*.sh. Needs bash, perl,
+# ffmpeg, setfacl (acl) and the source of the locale de_DE (locales).
 #   tests/run.sh [NAME...]   e.g. tests/run.sh basics   (default: all)
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 

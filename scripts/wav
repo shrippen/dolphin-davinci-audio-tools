@@ -2,7 +2,7 @@
 # Converts sound to WAV (PCM, 48 kHz) in place of the original: 16 bit, or 24 or float if the
 # source has more.
 #   wav file FILE...        a sound file becomes .wav
-#   wav container FILE...   a video keeps its container
+#   wav container FILE...   a video keeps its container, or becomes .mkv where that holds no PCM
 set -e
 IFS=$'\n\t'
 
@@ -82,6 +82,16 @@ accept() {
   fi
 }
 
+# video_name FILE: the name a video gets; .mkv for one FFmpeg cannot write PCM into (.ts, .webm).
+video_name() {
+  local base="${1##*/}"
+
+  case "$(container_of "$base" | tr '[:upper:]' '[:lower:]')" in
+    mkv | mp4 | mov | avi | wmv | asf | mxf) echo "$base" ;;
+    *) echo "${base%.*}.mkv" ;;
+  esac
+}
+
 plan() {
   local base="${1##*/}" tracks channels
   tracks=$(count_audio_tracks "$1")
@@ -113,9 +123,12 @@ plan() {
     return 0
   fi
 
-  TARGET_NAME="$base"
-  set_subtitle_args "$1" "$(container_of "$base")"
-  set_cover_maps "$1" "$(container_of "$base")"
+  TARGET_NAME=$(video_name "$1")
+
+  # Packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
+  INPUT_ARGS=(-fflags +genpts)
+  set_subtitle_args "$1" "$(container_of "$TARGET_NAME")"
+  set_cover_maps "$1" "$(container_of "$TARGET_NAME")"
   note_left_out 0 "$LOST_COVERS"
   FFMPEG_ARGS=(
     -map 0:V -map 0:a "${COVER_MAPS[@]}" -map "0:s?" -map "0:t?"

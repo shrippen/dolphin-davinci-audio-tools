@@ -71,4 +71,16 @@ check "manual: all but the release tool" "$(wanted "$REPO_DIR")" "$(installed)"
 
 check "bc not asked for" "" "$(cd "$REPO_DIR" && grep -rnI '\bbc\b' install.sh README.md docs)"
 
+# Without an answer, e.g. in a script: nothing is removed without the first one, and the last
+# question does not turn success into failure.
+(cd "$COPY" && printf 'y\n' | bash install.sh >/dev/null 2>&1) || true
+mkdir -p "$DEST"
+bash "$REPO_DIR/uninstall.sh" </dev/null >"$SANDBOX/out.log" 2>&1
+check "uninstall without an answer: status" 0 $?
+check "uninstall without an answer: scripts stay" yes "$(exists "$DEST")"
+check "uninstall without an answer: told" 1 "$(grep -c 'Uninstallation cancelled' "$SANDBOX/out.log")"
+printf 'y\n' | bash "$REPO_DIR/uninstall.sh" >"$SANDBOX/out.log" 2>&1
+check "uninstall with one answer: status" 0 $?
+check "uninstall with one answer: scripts gone" no "$(exists "$DEST")"
+
 finish

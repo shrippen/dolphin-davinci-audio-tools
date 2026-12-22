@@ -18,7 +18,8 @@ confirm_uninstall() {
     echo "• Scripts directory: $SCRIPT_DEST_DIR"
     echo "• Log directory: $LOG_DIR"
     echo
-    read -p "Are you sure you want to uninstall Dolphin Davinci Audio Tools? [y/N] " yn
+    # No answer (no terminal) means no.
+    read -p "Are you sure you want to uninstall Dolphin Davinci Audio Tools? [y/N] " yn || yn=""
     if [[ ! "$yn" =~ ^[Yy]$ ]]; then
         echo "Uninstallation cancelled."
         exit 0
@@ -101,7 +102,7 @@ echo
 if [ -d "$SERVICE_DIR" ]; then
     if [ -z "$(ls -A "$SERVICE_DIR" 2>/dev/null)" ]; then
         echo "Note: The service menu directory $SERVICE_DIR is now empty."
-        read -p "Would you like to remove this empty directory? [y/N] " yn
+        read -p "Would you like to remove this empty directory? [y/N] " yn || yn=""
         if [[ "$yn" =~ ^[Yy]$ ]]; then
             rmdir "$SERVICE_DIR"
             echo "✓ Removed empty service menu directory"

@@ -458,10 +458,10 @@ _video_field() {
     ffprobe -v error -select_streams V:0 -show_entries "$2" -of default=nw=1:nk=1 "$1" 2>/dev/null | head -1
 }
 
-# copy_file_mode SOURCE TARGET: the result keeps the permissions of the original,
-# not the 600 of mktemp. Ignores failure, e.g. on exFAT or NTFS.
+# copy_file_mode SOURCE TARGET: the result keeps the permissions of the original, those of
+# single users (ACL) included, not the 600 of mktemp. Ignores failure, e.g. on exFAT or NTFS.
 copy_file_mode() {
-    chmod --reference="$1" "$2" 2>/dev/null || true
+    cp --attributes-only --preserve=mode "$1" "$2" 2>/dev/null || true
 }
 
 get_unique_filename() {

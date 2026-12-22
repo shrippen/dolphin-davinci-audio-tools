@@ -222,7 +222,7 @@ echo "• Service menus: $SERVICE_DIR"
 echo "• Scripts: $SCRIPT_DEST_DIR"
 echo
 echo "For troubleshooting, see the README.md file."
-echo "To uninstall, run: ./uninstall.sh"
+echo "To uninstall, run: bash uninstall.sh"
 echo
 
 # Validate the service menu file

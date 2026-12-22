@@ -31,7 +31,7 @@ for script in "flac replace" "flac new"; do
 
   check "$script, sound only: files" "two.m4a" "$(media_files)"
   check "$script, sound only: tracks" 2 "$(count_streams "$MEDIA/two.m4a" a)"
-  check "$script, sound only: told" 1 "$(grep -c 'notify.*Skipped: two.m4a (2 audio tracks' "$STUB_LOG")"
+  check "$script, sound only: told" 1 "$(grep -c 'notify.*Skipped: two.m4a (2 audio tracks.*Audio to WAV (.wav)' "$STUB_LOG")"
 done
 
 # zero_crossings FILE CHANNEL: about twice the frequency of the tone in the first second.
@@ -182,12 +182,27 @@ for script in "flac new" "flac replace" "wav container"; do
   check "$script, no readable track: told" 1 "$(grep -c 'Skipped: only.mp4 (FFmpeg cannot read' "$STUB_LOG")"
 done
 
-# .ts cannot hold PCM; ffmpeg writes a data stream instead and reports success.
-rm -rf "${MEDIA:?}"/*
-make_media tv.ts "${PICTURE[@]}" -f lavfi -i "sine=d=1" -c:v libx264 -c:a aac
-run_script "wav container" "$MEDIA/tv.ts"
-check "wav container tv.ts: sound still there" 1 "$(count_streams "$MEDIA/tv.ts" a | sed 's/^2$/1/')"
-check "wav container tv.ts: files" "tv.ts" "$(media_files)"
+# .mkv where the container cannot hold PCM.
+while read -r source result codecs <&3; do
+  rm -rf "${MEDIA:?}"/*
+  # shellcheck disable=SC2086 # options
+  make_media "$source" "${PICTURE[@]}" -f lavfi -i "sine=d=1" $(tr '_' '\n' <<<"$codecs" | sed 's/+/_/')
+  run_script "wav container" "$MEDIA/$source"
+  check "wav container $source: files" "$result" "$(media_files)"
+  check "wav container $source: sound" "pcm_s16le" "$(probe "$MEDIA/$result" stream=codec_name a)"
+  check "wav container $source: picture" 1 "$(count_streams "$MEDIA/$result" V)"
+done 3<<'LIST'
+tv.ts tv.mkv -c:v_libx264_-c:a_aac
+cam.MTS cam.mkv -f_mpegts_-c:v_libx264_-c:a_ac3
+web.webm web.mkv -c:v_libvpx_-c:a_libopus
+dvd.mpg dvd.mkv -c:v_mpeg2video_-r_25_-c:a_mp2
+old.m4v old.mkv -c:v_libx264_-c:a_aac
+a.flv a.mkv -c:v_libx264_-c:a_aac
+a.avi a.avi -c:v_mpeg4_-c:a_ac3
+a.wmv a.wmv -c:v_wmv2_-c:a_wmav2
+a.MP4 a.MP4 -c:v_libx264_-c:a_aac
+a.mov a.mov -c:v_libx264_-c:a_aac
+LIST
 
 # ffprobe names the one track of a .ts twice.
 rm -rf "${MEDIA:?}"/*

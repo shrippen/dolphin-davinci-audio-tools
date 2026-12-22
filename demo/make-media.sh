@@ -13,7 +13,7 @@ for f in json.load(open(sys.argv[1]))["media"]["audio_files"]:
     print(f"{f['name']}|{f['seconds']}|{f['tone']}")
 PY
     [[ -f "${OUT}/${name}" ]] && continue
-    ffmpeg -loglevel error -f lavfi -i "sine=frequency=${tone}:duration=${seconds}" \
+    ffmpeg -nostdin -loglevel error -f lavfi -i "sine=frequency=${tone}:duration=${seconds}" \
         -f lavfi -i "anoisesrc=color=pink:amplitude=0.05:duration=${seconds}" \
         -filter_complex "[0][1]amix=inputs=2,volume=2" -c:a aac -b:a 160k "${OUT}/${name}"
     echo "created ${name}"
@@ -24,7 +24,7 @@ for f in json.load(open(sys.argv[1]))["media"]["video_files"]:
     print(f"{f['name']}|{f['seconds']}|{f['tone']}|{f['size']}|{f['rate']}")
 PY
     [[ -f "${OUT}/${name}" ]] && continue
-    ffmpeg -loglevel error -f lavfi -i "testsrc2=size=${size}:rate=${rate}:duration=${seconds}" \
+    ffmpeg -nostdin -loglevel error -f lavfi -i "testsrc2=size=${size}:rate=${rate}:duration=${seconds}" \
         -f lavfi -i "sine=frequency=${tone}:duration=${seconds}" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "${OUT}/${name}"
     echo "created ${name}"
 done

@@ -43,8 +43,8 @@ accept() {
 
   # .flac holds one track; the others would be lost.
   if is_audio_only "$1" && [[ "$tracks" -gt 1 ]]; then
-    SKIP_REASON="$(say "$tracks audio tracks, .flac holds only one" \
-      "$tracks Tonspuren, .flac fasst nur eine")"
+    SKIP_REASON="$(say "$tracks audio tracks, .flac holds only one — use “Audio to WAV (.wav)” instead" \
+      "$tracks Tonspuren, .flac fasst nur eine — stattdessen „Audio zu WAV (.wav)“")"
     return 1
   fi
 

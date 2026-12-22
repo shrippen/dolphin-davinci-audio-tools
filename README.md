@@ -107,11 +107,11 @@ After installation, simply right-click on video or audio files in Dolphin and se
 ### Available Conversions
 
 #### Audio Conversions
-- **Audio to FLAC (delete original file)**: Any audio → FLAC (16-bit, 48kHz), replaces original
+- **Audio to FLAC (delete original file)**: Any audio → FLAC (48kHz; 16-bit, or 24-bit if the source has more), replaces original
   - Video files → `.mkv`; audio-only (e.g. `.m4a`, `.mp3`) → `.flac`
 - **Audio to FLAC (new file)**: Any audio → FLAC, creates new file, preserves original
   - Video → new `.mkv`; audio-only → new `.flac`
-- **Audio to WAV (replace, keep container)**: Any audio in a **video file** → PCM in the original container (for Resolve proxies)
+- **Audio to WAV (replace, keep container)**: Any audio in a **video file** → PCM in the original container, or `.mkv` where that holds no PCM (e.g. `.ts`, `.webm`)
   - Skips audio-only files (use “Audio to WAV (.wav)” instead)
 - **Audio to WAV (.wav, delete original file)**: Any audio-only file → standalone `.wav`, replaces original
 - **Audio to AAC (replace original)**: Any non-AAC audio → AAC (192kb/s, 48kHz), replaces original
@@ -119,7 +119,9 @@ After installation, simply right-click on video or audio files in Dolphin and se
 - **Audio to AAC (new file)**: Any non-AAC audio → AAC, creates new file
   - Video → `.mp4`/`.mov`; audio-only → `.m4a`
 
-All audio tracks are converted. A `.wav` gets several tracks as channels of one polyphonic file (track 1 first), which Resolve reads. `.flac` holds only one track, so an audio-only file with several is skipped. A track FFmpeg cannot read (e.g. spatial audio of an iPhone) is left out of a new FLAC file; replacing FLAC and WAV skip such a file.
+All audio tracks are converted. A `.wav` gets several tracks as channels of one polyphonic file (track 1 first), which Resolve reads; it has 48kHz and 16-bit, or 24-bit or float (32-bit) if the source has more. `.flac` holds only one track, so an audio-only file with several is skipped. A track FFmpeg cannot read (e.g. spatial audio of an iPhone) is left out of a new file; replacing skips such a file.
+
+Titles of tracks stay: in `.mp4`, `.mov` and `.m4a` as the handler name, in `.wav` and `.flac` in the comment. A cover stays in `.flac`, `.m4a` and `.mp4`; `.wav`, `.mkv` and `.mov` lack it, and the message says so. FLAC and WAV keep every video track of a video, MP4 for upload takes the first.
 
 #### Davinci Resolve Video Conversions
 - **Convert to DNxHD/DNxHR (replace)**: Any resolution → appropriate intra-frame codec, replaces original file
@@ -140,7 +142,7 @@ The tool automatically selects the best container format for optimal compatibili
 - **DNxHD/DNxHR Conversions**: Creates .mov files for professional standards (required by DNx codecs)
 - **AAC Conversions**: Video → same container (replace) or `.mp4`/`.mov` (new file); audio-only → `.m4a`
 - **MP4 for upload**: `.mp4`
-- **WAV Conversions**: Audio-only → `.wav`; video proxies → PCM in original container
+- **WAV Conversions**: Audio-only → `.wav`; video → PCM in the same container, or `.mkv`
 
 **File Extension Changes**:
 - Replace options may change file extensions for compatibility (e.g. `track.m4a` → `track.flac`, `video.mov` → `video.mkv`)

@@ -46,6 +46,9 @@ BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
 BP_LOG_FILE="$BP_LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$.log"
 BP_LOG_HINT=""
 
+# As much of an error as a notification shows.
+BP_ERROR_LENGTH=200
+
 # say ENGLISH GERMAN: the one that fits the language of the desktop. LANGUAGE is the list KDE
 # sets, e.g. "de:en"; its first entry counts.
 say() {
@@ -374,7 +377,7 @@ _bp_log_failure() {
   } 2>/dev/null >>"$BP_LOG_FILE"
 }
 
-# Suffix for a failure message, empty when nothing was logged.
+# Suffix for a failure message: the log, or the error itself where none could be written.
 # Example: " — log: ~/.local/state/dolphin-davinci-audio-tools/20260101-120000-42.log"
 batch_log_hint() {
   printf '%s' "$BP_LOG_HINT"
@@ -439,6 +442,9 @@ ffmpeg_with_batch_progress() {
 
   if ((ec != 0)) && _bp_log_failure "$BP_ERR_FILE" "$ec"; then
     BP_LOG_HINT="$(say " — log:" " — Protokoll:") $BP_LOG_FILE"
+  elif ((ec != 0)) && [[ -s "$BP_ERR_FILE" ]]; then
+    # No log, e.g. on a full disk: the first error names the cause.
+    BP_LOG_HINT=" — $(head -1 "$BP_ERR_FILE" | cut -c1-"$BP_ERROR_LENGTH")"
   fi
   rm -f "$BP_ERR_FILE"
 

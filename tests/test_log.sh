@@ -72,12 +72,12 @@ FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
 check "one log per run" 1 "$(logs | grep -c .)"
 check "both failures in it" 2 "$(grep -c 'stub: cannot convert' "$(logs)")"
 
-# A real ffmpeg error: WebM cannot hold PCM sound.
+# A real ffmpeg error: .mp4 cannot hold Theora.
 reset
-make_media "a b.webm" "${PICTURE[@]}" "${TONE[@]}" -c:v libvpx -c:a libopus
-run_script "wav container" "$MEDIA/a b.webm"
+make_media "a b.mkv" "${PICTURE[@]}" "${TONE[@]}" -pix_fmt yuv420p -c:v libtheora -c:a flac
+run_script "aac new" "$MEDIA/a b.mkv"
 has "real error: message names the log" "— log: $LOG_DIR/" "$STUB_LOG"
-has "real error: log holds ffmpeg's words" "WebM" "$(logs)"
+has "real error: log holds ffmpeg's words" "theora" "$(logs)"
 
 # Success leaves no log and no folder, and still moves the progress bar.
 reset
@@ -110,15 +110,16 @@ FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4"
 check "XDG_STATE_HOME: log there" 1 "$(logs "$XDG_STATE_HOME/$APP" | grep -c .)"
 check "XDG_STATE_HOME: none in HOME" 0 "$(logs | grep -c .)"
 
-# A file where the folder should be: the old message, the batch goes on.
+# No log can be written, e.g. on a full disk (here a file where the folder should be): the
+# message holds ffmpeg's words, the batch goes on.
 reset
 video "a b.mp4"
 video "c d.mp4"
 mkdir -p "$XDG_STATE_HOME"
 : >"$XDG_STATE_HOME/$APP"
 FFMPEG="$BROKEN" run_script "flac new" "$MEDIA/a b.mp4" "$MEDIA/c d.mp4"
-check "unwritable: old message" \
-  "notify Audio→FLAC Conversion failed: c d.mp4 (FFmpeg error, original was NOT touched)" "$(grep 'c d.mp4' "$STUB_LOG" | grep '^notify')"
+check "unwritable: the error itself" \
+  "notify Audio→FLAC Conversion failed: c d.mp4 (FFmpeg error, original was NOT touched) — stub: cannot convert" "$(grep 'c d.mp4' "$STUB_LOG" | grep '^notify')"
 check "unwritable: no noise" 0 "$(grep -c "$APP" "$SANDBOX/out.log")"
 
 # Uninstalling removes the logs and says so.

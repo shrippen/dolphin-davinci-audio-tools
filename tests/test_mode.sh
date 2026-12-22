@@ -33,4 +33,16 @@ expect "aac new" video.mov a.mov a.mp4
 expect "dnx replace" video.mov a.mp4 a.mov
 expect "dnx new" video.mov a.mp4 a.mov
 
+# The rights of single users (ACL), too.
+for script in "flac new:a.mov:a.mkv" "dnx replace:a.mp4:a.mov"; do
+  IFS=: read -r choice source result <<<"$script"
+  rm -rf "${MEDIA:?}"/*
+  cp "$SANDBOX/video.mov" "$MEDIA/$source"
+  chmod 640 "$MEDIA/$source"
+  setfacl -m u:nobody:rw "$MEDIA/$source"
+  want="$(getfacl -cp "$MEDIA/$source")"
+  run_script "$choice" "$MEDIA/$source"
+  check "$choice: ACL" "$want" "$(getfacl -cp "$MEDIA/$result" 2>/dev/null)"
+done
+
 finish
