@@ -95,12 +95,14 @@ POLYWAV_SOUND="aresample=48000:async=1:first_pts=0"
 # ffmpeg merges at most this many.
 MAX_POLYWAV_CHANNELS=64
 
-# longest_track FILE: samples of the longest track. Decodes the sound to count them: the
-# duration ffprobe names can be missing or too short.
-longest_track() {
+# measure_tracks FILE: "COUNT SAMPLES", the number of tracks and the length of the longest.
+# Decodes the sound to count them: the duration ffprobe names can be missing or too short. A
+# track that changes its rate or channels in the middle is counted once for each part.
+measure_tracks() {
     "$FFMPEG" -nostdin -hide_banner -nostats -i "$1" -map 0:a \
         -af "$POLYWAV_SOUND,astats=measure_perchannel=none:measure_overall=Number_of_samples" -f null - 2>&1 \
-        | awk '/Number of samples:/ && $NF > longest { longest = $NF } END { print longest + 0 }'
+        | awk '/Number of samples:/ { count++; if ($NF > longest) { longest = $NF } }
+            END { print count + 0, longest + 0 }'
 }
 
 # set_polywav_args FILE: fills POLYWAV_ARGS to write all tracks into one track, channel
@@ -109,10 +111,14 @@ longest_track() {
 #   track 1 (mono)    ████░░ ─┐
 #                             ├─ channels 1 | 2 | 3
 #   track 2 (stereo)  ██████ ─┘
-# POLYWAV_SAMPLES is the length the result must have.
+# POLYWAV_SAMPLES is the length the result must have. Fails where a track changes in the
+# middle: ffmpeg then starts the merge anew and drops what it holds back.
 set_polywav_args() {
-    local filter="" labels="" count=0 total=0 channels
-    POLYWAV_SAMPLES=$(longest_track "$1")
+    local filter="" labels="" count=0 total=0 channels parts
+    IFS=' ' read -r parts POLYWAV_SAMPLES < <(measure_tracks "$1")
+    if [[ "$parts" -gt $(count_audio_tracks "$1") ]]; then
+        return 1
+    fi
 
     while read -r channels; do
         filter+="[0:a:$count]$POLYWAV_SOUND,$(discrete_channels "$channels"),apad=whole_len=$POLYWAV_SAMPLES[t$count];"

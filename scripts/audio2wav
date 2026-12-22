@@ -64,7 +64,12 @@ for INPUT in "${QUEUE[@]}"; do
   has_all_sound=has_all_tracks
   tracks=$(count_audio_tracks "$INPUT")
   if [[ "$tracks" -gt 1 ]]; then
-    set_polywav_args "$INPUT"
+    if ! set_polywav_args "$INPUT"; then
+      $NOTIFY "Audio→WAV" "Skipped: $BASENAME (its sound changes rate or channels in the middle, the original was NOT touched)"
+      rm -f "$TMP_OUTPUT"
+      batch_progress_advance
+      continue
+    fi
     SOUND_ARGS=("${POLYWAV_ARGS[@]}")
     has_all_sound=has_all_channels
     $NOTIFY "Audio→WAV" "Converting $BASENAME: $tracks tracks become $(count_audio_channels "$INPUT") channels of one .wav"
