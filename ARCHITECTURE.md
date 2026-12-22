@@ -59,7 +59,7 @@ file or in place of the original, WAV always in place.
 
 | Change | Touch |
 |---|---|
-| A new format | A new `scripts/<format>`, its entries in `servicemenus/`, the list in `install.sh` (until the deviation below is gone), README and landing page |
+| A new format | A new `scripts/<format>`, its entries in `servicemenus/`, README and landing page |
 | Other ffmpeg options for one format | That `scripts/<format>` only (today: both scripts of the pair) |
 | A new check on a file (stream, codec, size) | `scripts/lib_media_helpers.sh` |
 | When an original may be replaced | `scripts/lib_media_helpers.sh` only |
@@ -80,6 +80,4 @@ file or in place of the original, WAV always in place.
   file per pair or new names as the findings propose.
 - All eight scripts repeat the run of a batch around their ffmpeg call instead of leaving
   it to `lib_batch_progress.sh` (`AUDIT.md`, finding 4).
-- `install.sh` keeps its own list of scripts (`AUDIT.md`, finding 7).
-- The needed programs are listed in four places, and `bc` is demanded though no script
-  uses it (`AUDIT.md`, finding 8).
+- The needed programs are listed in four places (`AUDIT.md`, finding 8).

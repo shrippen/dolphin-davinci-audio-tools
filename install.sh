@@ -4,7 +4,7 @@ set -e
 # Dolphin Davinci Audio Tools Installation Script
 # Supports Ubuntu/Debian automatic installation, provides manual instructions for other distros
 
-REQUIRED=(ffmpeg kdialog notify-send bc)
+REQUIRED=(ffmpeg kdialog notify-send)
 MISSING=()
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVICE_DIR="$HOME/.local/share/kio/servicemenus"
@@ -34,16 +34,16 @@ show_distro_commands() {
     case "$distro" in
     ubuntu | debian | linuxmint | pop)
         echo "sudo apt update"
-        echo "sudo apt install ffmpeg kdialog qdbus-qt5 libnotify-bin bc"
+        echo "sudo apt install ffmpeg kdialog qdbus-qt5 libnotify-bin"
         ;;
     fedora | centos | rhel)
-        echo "sudo dnf install ffmpeg kdialog qt6-qttools libnotify bc"
+        echo "sudo dnf install ffmpeg kdialog qt6-qttools libnotify"
         ;;
     arch | manjaro)
-        echo "sudo pacman -S ffmpeg kdialog qt6-tools libnotify bc"
+        echo "sudo pacman -S ffmpeg kdialog qt6-tools libnotify"
         ;;
     opensuse*)
-        echo "sudo zypper install ffmpeg kdialog libqt6-qttools libnotify-tools bc"
+        echo "sudo zypper install ffmpeg kdialog libqt6-qttools libnotify-tools"
         ;;
     *)
         echo "Please install these packages using your distribution's package manager:"
@@ -51,7 +51,6 @@ show_distro_commands() {
         echo "- kdialog"
         echo "- qdbus / qdbus6 (Qt tools, for progress dialogs)"
         echo "- libnotify (or equivalent providing notify-send)"
-        echo "- bc"
         ;;
     esac
     echo
@@ -169,31 +168,36 @@ fi
 echo
 echo "Installing conversion scripts..."
 
+# Every script of the repository; the release tool is for maintainers only.
+script_files=()
+for source_file in "$SCRIPT_DIR"/scripts/*; do
+    if [ -f "$source_file" ] && [ "${source_file##*/}" != "release-notes.sh" ]; then
+        script_files+=("${source_file##*/}")
+    fi
+done
+
+if [ ${#script_files[@]} -eq 0 ]; then
+    echo "Error: No scripts found in $SCRIPT_DIR/scripts"
+    exit 1
+fi
+
 # Create scripts directory
 mkdir -p "$SCRIPT_DEST_DIR"
 
-# Copy all script files
-script_files=(
-    "lib_batch_progress.sh"
-    "lib_media_helpers.sh"
-    "audio2flac_replace"
-    "audio2flac_mkv"
-    "audio2wav_replace"
-    "audio2wav"
-    "audio2aac_replace"
-    "audio2aac_mkv"
-    "to_davinci_resolve_replace"
-    "to_davinci_resolve_mov"
-)
-
 for script in "${script_files[@]}"; do
-    if [ -f "$SCRIPT_DIR/scripts/$script" ]; then
-        cp "$SCRIPT_DIR/scripts/$script" "$SCRIPT_DEST_DIR/"
-        chmod +x "$SCRIPT_DEST_DIR/$script"
-        echo "✓ Script installed: $script"
-    else
-        echo "Warning: Script file not found: $SCRIPT_DIR/scripts/$script"
+    cp "$SCRIPT_DIR/scripts/$script" "$SCRIPT_DEST_DIR/"
+    chmod +x "$SCRIPT_DEST_DIR/$script"
+    echo "✓ Script installed: $script"
+done
+
+# Remove what an earlier version installed and this one no longer has.
+# The folder belongs to this program alone.
+for old_file in "$SCRIPT_DEST_DIR"/*; do
+    if [ ! -f "$old_file" ] || [[ " ${script_files[*]} " == *" ${old_file##*/} "* ]]; then
+        continue
     fi
+    rm -f "$old_file"
+    echo "✓ Removed old script: ${old_file##*/}"
 done
 
 # Update service menu file with correct script paths

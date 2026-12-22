@@ -28,22 +28,22 @@ You must install these dependencies before using the tool:
 
 ### Ubuntu/Debian
 ```bash
-sudo apt install ffmpeg kdialog qdbus-qt5 libnotify-bin bc
+sudo apt install ffmpeg kdialog qdbus-qt5 libnotify-bin
 ```
 
 ### Fedora/CentOS/RHEL
 ```bash
-sudo dnf install ffmpeg kdialog qt6-qttools libnotify bc
+sudo dnf install ffmpeg kdialog qt6-qttools libnotify
 ```
 
 ### Arch Linux
 ```bash
-sudo pacman -S ffmpeg kdialog qt6-tools libnotify bc
+sudo pacman -S ffmpeg kdialog qt6-tools libnotify
 ```
 
 ### openSUSE
 ```bash
-sudo zypper install ffmpeg kdialog libqt6-qttools libnotify-tools bc
+sudo zypper install ffmpeg kdialog libqt6-qttools libnotify-tools
 ```
 
 ### Other Distributions
@@ -51,7 +51,6 @@ sudo zypper install ffmpeg kdialog libqt6-qttools libnotify-tools bc
 - **kdialog**: For native KDE progress and confirmation dialogs
 - **qdbus / qdbus6**: Qt D-Bus tools (required to update kdialog progress bars)
 - **libnotify/notify-send**: For desktop notifications
-- **bc**: For mathematical calculations in progress tracking
 
 ## Installation
 
@@ -87,11 +86,15 @@ The installer will:
 4. Copy scripts to a user-accessible location:
    ```bash
    mkdir -p ~/.local/share/dolphin-davinci-audio-tools
-   cp scripts/* ~/.local/share/dolphin-davinci-audio-tools/
+   find scripts -type f ! -name release-notes.sh -exec cp -t ~/.local/share/dolphin-davinci-audio-tools/ {} +
    chmod +x ~/.local/share/dolphin-davinci-audio-tools/*
    ```
+5. Point the service menu to the scripts:
+   ```bash
+   sed -i "s|/path/to/scripts|$HOME/.local/share/dolphin-davinci-audio-tools|g" ~/.local/share/kio/servicemenus/dolphin-davinci-conversions.desktop
+   ```
 
-5. Restart Dolphin to reload service menus:
+6. Restart Dolphin to reload service menus:
    ```bash
    kquitapp5 dolphin && dolphin
    ```
@@ -213,7 +216,7 @@ ls -la ~/.local/share/kio/servicemenus/
 #### Dependency Issues
 ```bash
 # Verify all dependencies are installed
-which ffmpeg kdialog notify-send bc
+which ffmpeg kdialog notify-send
 which qdbus6 || which qdbus
 
 # Test FFmpeg functionality
