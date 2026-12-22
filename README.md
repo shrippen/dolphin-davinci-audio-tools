@@ -165,6 +165,7 @@ All conversions include:
 - **Single Batch Dialog**: One progress window for the whole selection (does not reopen per file)
 - **Pending File List**: Shows remaining conversions in the dialog label
 - **Duration-based ETA**: Rough remaining time weighted by media length, not file count
+- **German**: Menu, dialog and messages are German on a German desktop, English elsewhere
 - **Desktop Notifications**: Success/failure notifications when each file completes
 - **Error Handling**: Comprehensive error checking and user feedback
 

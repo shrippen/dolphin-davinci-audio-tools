@@ -19,12 +19,13 @@ AUDIO_ARGS=(-c:a aac -b:a 320k -ar 48000)
 
 accept() {
   if ! is_valid_file "$1"; then
-    SKIP_REASON="file is corrupted or unreadable"
+    SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
     return 1
   fi
 
   if ! has_video_streams "$1"; then
-    SKIP_REASON="no video streams — MP4 conversion requires video"
+    SKIP_REASON="$(say "no video streams — MP4 conversion requires video" \
+      "kein Video — MP4 braucht ein Bild")"
     return 1
   fi
 }
@@ -34,7 +35,8 @@ plan() {
 
   set_audio_maps "$1"
   if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    NOTE=" — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read"
+    NOTE="$(say " — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read" \
+      " — ohne $UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann")"
   fi
 
   TARGET_NAME="${base%.*}.mp4"
@@ -50,4 +52,4 @@ plan() {
 
 deliver() { deliver_result new "$@"; }
 
-run_batch "Video→MP4" "Video → MP4 (new file)" "H.264" "$@"
+run_batch "Video→MP4" "$(say "Video → MP4 (new file)" "Video → MP4 (neue Datei)")" "H.264" "$@"

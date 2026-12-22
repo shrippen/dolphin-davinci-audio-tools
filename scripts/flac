@@ -12,8 +12,8 @@ source "$SCRIPT_DIR/lib_media_helpers.sh"
 source "$SCRIPT_DIR/lib_batch_progress.sh"
 
 case "${1:-}" in
-  new) DIALOG_TITLE="Audio → FLAC (new file)" ;;
-  replace) DIALOG_TITLE="Audio → FLAC (replace)" ;;
+  new) DIALOG_TITLE="$(say "Audio → FLAC (new file)" "Audio → FLAC (neue Datei)")" ;;
+  replace) DIALOG_TITLE="$(say "Audio → FLAC (replace)" "Audio → FLAC (ersetzen)")" ;;
   *) echo "Usage: flac new|replace FILE..." >&2; exit 2 ;;
 esac
 MODE="$1"
@@ -25,29 +25,31 @@ accept() {
   local tracks
 
   if ! is_valid_file "$1"; then
-    SKIP_REASON="file is corrupted or unreadable"
+    SKIP_REASON="$(say "file is corrupted or unreadable" "Datei ist beschädigt oder nicht lesbar")"
     return 1
   fi
 
   tracks=$(count_audio_tracks "$1")
   if [[ "$tracks" -eq 0 ]]; then
-    SKIP_REASON="no audio streams found"
+    SKIP_REASON="$(say "no audio streams found" "keine Tonspur gefunden")"
     return 1
   fi
 
   # .flac holds one track; the others would be lost.
   if is_audio_only "$1" && [[ "$tracks" -gt 1 ]]; then
-    SKIP_REASON="$tracks audio tracks, .flac holds only one"
+    SKIP_REASON="$(say "$tracks audio tracks, .flac holds only one" \
+      "$tracks Tonspuren, .flac fasst nur eine")"
     return 1
   fi
 
   set_audio_maps "$1"
   if [[ ${#AUDIO_MAPS[@]} -eq 0 ]]; then
-    SKIP_REASON="FFmpeg cannot read its sound"
+    SKIP_REASON="$(say "FFmpeg cannot read its sound" "FFmpeg kann den Ton nicht lesen")"
     return 1
   fi
   if [[ "$MODE" == replace && "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    SKIP_REASON="$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost — use “Audio to FLAC (new file)” instead"
+    SKIP_REASON="$(say "$UNREADABLE_TRACKS audio track(s) FFmpeg cannot read would be lost — use “Audio to FLAC (new file)” instead" \
+      "$UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann, gingen verloren — stattdessen „Audio zu FLAC (neue Datei)“")"
     return 1
   fi
 }
@@ -57,7 +59,8 @@ plan() {
 
   set_audio_maps "$1"
   if [[ "$UNREADABLE_TRACKS" -gt 0 ]]; then
-    NOTE=" — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read"
+    NOTE="$(say " — without $UNREADABLE_TRACKS audio track(s) FFmpeg cannot read" \
+      " — ohne $UNREADABLE_TRACKS Tonspur(en), die FFmpeg nicht lesen kann")"
   fi
 
   if is_audio_only "$1"; then

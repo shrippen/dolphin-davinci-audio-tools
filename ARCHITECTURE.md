@@ -18,7 +18,7 @@ MP4 always as a new file.
 | `servicemenus/` | The menu: one entry per thing the user can choose, each starts one format's script with the selected files. |
 | `scripts/<format>` | One format each (FLAC, WAV, AAC, DNx, MP4): which files it takes, the ffmpeg options, the name of the result. Where the menu offers a choice, its entry tells the script which. |
 | `scripts/lib_media_helpers.sh` | What every conversion needs to know about a file: is it readable, what streams it has, a free file name, putting a result in place of the original. |
-| `scripts/lib_batch_progress.sh` | The run of a batch: queues the files, opens the progress dialog, runs ffmpeg under it, shows the remaining time, reports a failure, cleans up. |
+| `scripts/lib_batch_progress.sh` | The run of a batch: queues the files, opens the progress dialog, runs ffmpeg under it, shows the remaining time, reports a failure, cleans up; the messages in English or German (`say`). |
 | `scripts/release-notes.sh` | Release notes from `CHANGELOG.md`; a copy Kante syncs under exactly this path. Not installed. |
 | `install.sh`, `uninstall.sh` | Check the needed programs, copy menu and scripts into the user's folders, remove them again. |
 | `demo/` | Demo media and a slowed-down ffmpeg for screenshots. Not in a release archive. |
@@ -65,6 +65,7 @@ MP4 always as a new file.
 | A new check on a file (stream, codec, size) | `scripts/lib_media_helpers.sh` |
 | When an original may be replaced | `scripts/lib_media_helpers.sh` only |
 | The progress dialog or the remaining-time text | `scripts/lib_batch_progress.sh` |
+| A message or a menu name | Where it is told, through `say "English" "German"`; `Name` and `Name[de]` in the menu |
 | A new needed program | `install.sh` (today also README and landing page) |
 | A release | `CHANGELOG.md`, landing page (skill `release-changelog`) |
 

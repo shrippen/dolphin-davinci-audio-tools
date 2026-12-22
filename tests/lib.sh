@@ -13,6 +13,8 @@ trap 'rm -rf "$SANDBOX"' EXIT
 MEDIA="$SANDBOX/media"
 export STUB_LOG="$SANDBOX/calls.log"
 export HOME="$SANDBOX/home"
+# The tests read the English messages, whatever the desktop speaks.
+export LANGUAGE=en
 export NOTIFY="$TESTS_DIR/stubs/notify-send"
 export KDIALOG="$TESTS_DIR/stubs/kdialog"
 export PATH="$TESTS_DIR/stubs:$PATH"

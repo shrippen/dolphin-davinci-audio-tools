@@ -3,51 +3,62 @@ Type=Service
 MimeType=video/*;audio/*;
 Actions=audio2flacReplace;audio2flacNew;audio2wavReplace;audio2wavFile;audio2aacReplace;audio2aacNew;toDavinciResolveReplace;toDavinciResolveMov;videoToMp4;
 X-KDE-Submenu=Davinci Resolve Conversions
+X-KDE-Submenu[de]=Umwandeln für Davinci Resolve
 X-KDE-Priority=TopLevel
 Name=Davinci Resolve Conversions
+Name[de]=Umwandeln für Davinci Resolve
 Terminal=false
 
 [Desktop Action audio2flacReplace]
 Name=Audio to FLAC (replace original file)
+Name[de]=Audio zu FLAC (Original ersetzen)
 Icon=audio-x-flac
 Exec=/path/to/scripts/flac replace %F
 
 [Desktop Action audio2flacNew]
 Name=Audio to FLAC (new file, video as mkv)
+Name[de]=Audio zu FLAC (neue Datei, Video als mkv)
 Icon=audio-x-flac
 Exec=/path/to/scripts/flac new %F
 
 [Desktop Action audio2wavReplace]
 Name=Audio to WAV (replace, keep container)
+Name[de]=Audio zu WAV (ersetzen, Container bleibt)
 Icon=audio-x-wav
 Exec=/path/to/scripts/wav container %F
 
 [Desktop Action audio2wavFile]
 Name=Audio to WAV (.wav, delete original file)
+Name[de]=Audio zu WAV (.wav, Original löschen)
 Icon=audio-x-wav
 Exec=/path/to/scripts/wav file %F
 
 [Desktop Action audio2aacReplace]
 Name=Audio to AAC (replace original)
+Name[de]=Audio zu AAC (Original ersetzen)
 Icon=audio-x-aac
 Exec=/path/to/scripts/aac replace %F
 
 [Desktop Action audio2aacNew]
 Name=Audio to AAC (new file, video as mp4)
+Name[de]=Audio zu AAC (neue Datei, Video als mp4)
 Icon=audio-x-aac
 Exec=/path/to/scripts/aac new %F
 
 [Desktop Action toDavinciResolveReplace]
 Name=Convert to DNxHD/DNxHR (replace)
+Name[de]=In DNxHD/DNxHR umwandeln (ersetzen)
 Icon=video-x-generic
 Exec=/path/to/scripts/dnx replace %F
 
 [Desktop Action toDavinciResolveMov]
 Name=Convert to DNxHD/DNxHR (.mov)
+Name[de]=In DNxHD/DNxHR umwandeln (.mov)
 Icon=video-x-generic
 Exec=/path/to/scripts/dnx new %F
 
 [Desktop Action videoToMp4]
 Name=Convert to MP4 for upload (H.264/AAC, new file)
+Name[de]=In MP4 zum Hochladen umwandeln (H.264/AAC, neue Datei)
 Icon=video-x-generic
 Exec=/path/to/scripts/mp4 %F
