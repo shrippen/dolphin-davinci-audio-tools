@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Stand-in for qdbus6: only logs the call.
+printf 'qdbus %s\n' "$*" >>"$STUB_LOG"

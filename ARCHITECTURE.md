@@ -22,6 +22,7 @@ file or in place of the original, WAV always in place.
 | `install.sh`, `uninstall.sh` | Check the needed programs, copy menu and scripts into the user's folders, remove them again. |
 | `demo/` | Demo media and a slowed-down ffmpeg for screenshots. Not in a release archive. |
 | `docs/` | The landing page. |
+| `tests/` | Runs the scripts on small files made with ffmpeg, with stand-ins for the KDE programs (`tests/run.sh`). Not in a release archive. |
 | `tools/` | The structure check, a synced copy from the rules repository. |
 
 ## Layers
@@ -68,8 +69,8 @@ file or in place of the original, WAV always in place.
 
 ## Known deviations
 
-- Five scripts replace the original by hand, with differing checks before
-  (`AUDIT.md`, finding 1).
+- `audio2wav_replace` overwrites the original by hand; the AAC and DNx scripts do not check
+  with ffprobe that the result is readable (`AUDIT.md`, finding 1).
 - The two DNx scripts do not use `lib_media_helpers.sh` and carry their own copies; the
   duration of a file is read in `lib_batch_progress.sh` (`AUDIT.md`, finding 2).
 - Every format has two scripts, one per menu entry (eight in all). The FLAC, AAC and DNx
@@ -82,4 +83,3 @@ file or in place of the original, WAV always in place.
 - `install.sh` keeps its own list of scripts (`AUDIT.md`, finding 7).
 - The needed programs are listed in four places, and `bc` is demanded though no script
   uses it (`AUDIT.md`, finding 8).
-- There are no tests (`AUDIT.md`, finding 5).

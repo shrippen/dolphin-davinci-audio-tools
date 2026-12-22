@@ -4,7 +4,7 @@ IFS=$'\n\t'
 
 FFMPEG="${FFMPEG:-/usr/bin/ffmpeg}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-NOTIFY="/usr/bin/notify-send"
+NOTIFY="${NOTIFY:-/usr/bin/notify-send}"
 # shellcheck source=lib_media_helpers.sh
 source "$SCRIPT_DIR/lib_media_helpers.sh"
 # shellcheck source=lib_batch_progress.sh
