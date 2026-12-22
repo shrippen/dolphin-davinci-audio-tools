@@ -33,6 +33,10 @@ BP_LAST_UI_WALL=0
 BP_CANCELLED=0
 BP_CANCEL_POLL_SEC=1
 
+# What runs now, for the clean-up when the script is ended.
+BP_FFMPEG_PID=""
+BP_TMP_FILE=""
+
 # ffmpeg errors of this run; file and folder appear only when something fails.
 BP_LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dolphin-davinci-audio-tools"
 BP_LOG_FILE="$BP_LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$.log"
@@ -330,17 +334,33 @@ batch_log_hint() {
   printf '%s' "$BP_LOG_HINT"
 }
 
+# KILL: the file is thrown away, ffmpeg need not finish it.
+_bp_kill_ffmpeg() {
+  if [[ -n "$BP_FFMPEG_PID" ]]; then
+    kill -KILL "$BP_FFMPEG_PID" 2>/dev/null || true
+  fi
+}
+
+# The script is ended early, e.g. at logout: leave nothing behind.
+_bp_clean_up() {
+  _bp_kill_ffmpeg
+  if [[ -n "$BP_TMP_FILE" ]]; then
+    rm -f "$BP_TMP_FILE"
+  fi
+  batch_progress_close
+}
+
 # Run ffmpeg (or compatible) with -progress pipe:1 and feed ticks into the dialog.
 # Returns ffmpeg's exit status; logs its errors when it fails. Cancel ends ffmpeg.
 ffmpeg_with_batch_progress() {
-  local err_file progress_fd pid line="" status ec=0
+  local err_file progress_fd line="" status ec=0
   BP_LOG_HINT=""
   err_file=$(mktemp)
 
   # -progress before other options so it is always honored as a global flag.
   # Errors only, so the log stays short.
   exec {progress_fd}< <(exec "$@" -v error -nostats -progress pipe:1 2>"$err_file")
-  pid=$!
+  BP_FFMPEG_PID=$!
 
   while true; do
     status=0
@@ -350,18 +370,23 @@ ffmpeg_with_batch_progress() {
     if ((status > 0 && status <= 128)); then
       break
     fi
+    # Of the lines ffmpeg writes twice a second, only this one matters.
+    if ((status == 0)) && [[ "$line" != out_time_ms=* ]]; then
+      continue
+    fi
+
     if _bp_is_cancelled; then
-      # KILL: the file is thrown away, ffmpeg need not finish it.
-      kill -KILL "$pid" 2>/dev/null || true
+      _bp_kill_ffmpeg
       break
     fi
-    if [[ "$line" =~ out_time_ms=([0-9]+) ]]; then
+    if [[ "$line" =~ ^out_time_ms=([0-9]+)$ ]]; then
       batch_progress_tick "$((BASH_REMATCH[1] / 1000000))"
     fi
   done
 
   exec {progress_fd}<&-
-  wait "$pid" 2>/dev/null || ec=$?
+  wait "$BP_FFMPEG_PID" 2>/dev/null || ec=$?
+  BP_FFMPEG_PID=""
 
   if ((BP_CANCELLED)); then
     rm -f "$err_file"
@@ -409,6 +434,8 @@ _bp_convert() {
     return 0
   fi
 
+  BP_TMP_FILE="$tmp"
+
   if ! ffmpeg_with_batch_progress "$FFMPEG" -y "${INPUT_ARGS[@]}" -i "$input" \
     "${FFMPEG_ARGS[@]}" -map_metadata 0 "$tmp"; then
     rm -f "$tmp"
@@ -425,6 +452,7 @@ _bp_convert() {
     return 0
   fi
 
+  BP_TMP_FILE=""
   _bp_report "$input" "$name"
 }
 
@@ -474,7 +502,7 @@ run_batch() {
   fi
 
   batch_progress_start "$title" "$action" "${queue[@]}"
-  trap 'batch_progress_close' EXIT
+  trap '_bp_clean_up' EXIT
 
   for input in "${queue[@]}"; do
     if ! _bp_is_cancelled; then

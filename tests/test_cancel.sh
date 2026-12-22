@@ -47,6 +47,16 @@ QDBUS_CANCEL_ON="notify.*a.flac" run_script "flac replace" "$MEDIA/a.wav" "$MEDI
 check "after a file: files" "a.flac|b.wav" "$(media_files)"
 check "after a file: told" 1 "$(grep -c 'notify.*Cancelled (1 of 2' "$STUB_LOG")"
 
+# Ended from outside, e.g. at logout, while a file is converted.
+make_two "$LENGTH_SEC"
+FFMPEG="$SLOW" "$SCRIPTS/flac" replace "$MEDIA/a.wav" 2>/dev/null &
+script_pid=$!
+until grep -q 'ProgressDialog value [1-9]' "$STUB_LOG"; do sleep 0.2; done
+kill "$script_pid"
+wait "$script_pid" 2>/dev/null
+check "ended: files" "a.wav|b.wav" "$(media_files)"
+check "ended: ffmpeg ended" "" "$(ps -o pid= -p "$(cat "$SLOW_PID")")"
+
 # Not pressed.
 make_two 1
 run_script "flac replace" "$MEDIA/a.wav" "$MEDIA/b.wav"
