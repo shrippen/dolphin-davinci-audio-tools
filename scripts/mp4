@@ -19,7 +19,7 @@ EVEN_SIDES="crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 # RGB has to be converted: to BT.709, which players expect, and named in the file.
 RGB_FILTER="scale=out_color_matrix=bt709:out_range=tv"
-RGB_ARGS=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
+RGB_ARGS=(-colorspace bt709 -color_range tv)
 AUDIO_ARGS=(-c:a aac -b:a 320k -ar 48000)
 
 accept() {
