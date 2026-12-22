@@ -71,10 +71,17 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
     fi
   else
     # Same container as before, unless it cannot hold AAC (.webm, .wmv ...): then .mkv.
+    muxer_args=()
     case "${EXT,,}" in
-      mkv | mp4 | m4v | mov | avi | flv | 3gp | ts | mts | m2ts)
+      mkv | mp4 | mov | avi | flv | ts | mts | m2ts)
         container_ext="$EXT"
         NEW_BASENAME="$BASENAME"
+        ;;
+      m4v | 3gp)
+        # MP4 by another name; the muxer ffmpeg picks for it refuses HEVC.
+        container_ext="$EXT"
+        NEW_BASENAME="$BASENAME"
+        muxer_args=(-f mp4)
         ;;
       *)
         container_ext="mkv"
@@ -82,13 +89,15 @@ for INPUT in "${FILES_TO_PROCESS[@]}"; do
         ;;
     esac
     TMP_OUTPUT="$(mktemp --tmpdir="$DIR" ".${NAME}.XXXXXX.${container_ext}")"
+    # genpts: packets of a DVD (.mpg, .vob) can lack the timestamp .mkv needs.
     ffmpeg_args=(
-      -y -i "$INPUT"
+      -y -fflags +genpts -i "$INPUT"
       -map 0 -map -0:d
       -c:v copy
       -c:a aac -b:a 192k -ar 48000
       -c:s copy
       -map_metadata 0
+      "${muxer_args[@]}"
       "$TMP_OUTPUT"
     )
   fi

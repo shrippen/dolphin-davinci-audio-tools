@@ -170,7 +170,7 @@ All conversions include:
 ### Container Formats
 - **.mov**: Professional container for DNxHD/HR (recommended for Davinci Resolve)
 - **.mkv**: Open container for audio conversions
-- **.mp4**: Standard container for AAC conversions
+- **.mp4**: Standard container for new AAC files
 
 ## Supported File Types
 
@@ -180,7 +180,7 @@ All conversions include:
 
 ### Output Formats
 - **Video**: .mov (DNxHD/HR), .mkv (FLAC in video)
-- **Audio**: .flac, .wav, .m4a (AAC), .mp4/.mov (AAC in video)
+- **Audio**: .flac, .wav, .m4a (AAC), the original container or .mkv/.mp4/.mov (AAC in video)
 
 ## Examples
 
