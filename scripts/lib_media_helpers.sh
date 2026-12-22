@@ -130,29 +130,36 @@ is_audio_only() {
     has_audio_streams "$1" && ! has_video_streams "$1"
 }
 
-# The rate to convert a video at, as a fraction, e.g. 30000/1001. r_frame_rate is exact
-# for a constant rate; where it is more than 1 % off the average the rate is variable
-# (phones; r_frame_rate can read 90000/1 there). Then it is the next usual rate that is not
-# below the average, as an editor expects one of these.
+# The rate to convert a video at, as a fraction, e.g. 30000/1001. A constant rate stays. A
+# variable one (phones) becomes its fastest rate, r_frame_rate, so that no picture is lost.
+# Where that is no usual rate (it can read 90000/1) or counts the half pictures of an
+# interlaced video, the next usual rate from the average up is taken.
 video_frame_rate() {
     local input_file="$1"
-    local probe real average
+    local probe real average field_order
     probe=$(ffprobe -v error -select_streams v:0 \
-        -show_entries stream=r_frame_rate,avg_frame_rate -of default=nw=1 "$input_file" 2>/dev/null)
+        -show_entries stream=r_frame_rate,avg_frame_rate,field_order -of default=nw=1 "$input_file" 2>/dev/null)
     real=$(sed -n '/^r_frame_rate=/{s///p;q}' <<<"$probe")
     average=$(sed -n '/^avg_frame_rate=/{s///p;q}' <<<"$probe")
+    field_order=$(sed -n '/^field_order=/{s///p;q}' <<<"$probe")
 
-    awk -v real="$real" -v average="$average" 'BEGIN {
-        split(real, r, "/")
-        split(average, a, "/")
-        if (a[1] == 0 || a[2] == 0) { print real; exit }
-        ratio = (r[1] * a[2]) / (r[2] * a[1])
-        if (ratio >= 0.99 && ratio <= 1.01) { print real; exit }
+    awk -v real="$real" -v average="$average" -v field_order="$field_order" '
+    function value(rate,   part) {
+        split(rate "/1", part, "/")
+        return part[2] == 0 ? 0 : part[1] / part[2]
+    }
+    BEGIN {
+        r = value(real)
+        a = value(average)
+        if (a == 0 || (r >= 0.99 * a && r <= 1.01 * a)) { print real; exit }
 
-        count = split("24000/1001 24 25 30000/1001 30 50 60000/1001 60 120", usual, " ")
+        count = split("24000/1001 24 25 30000/1001 30 48 50 60000/1001 60 120", usual, " ")
+        interlaced = field_order ~ /^(tt|bb|tb|bt)$/
         for (i = 1; i <= count; i++) {
-            split(usual[i] "/1", u, "/")
-            if (u[1] / u[2] >= 0.99 * a[1] / a[2]) { print usual[i]; exit }
+            if (!interlaced && r == value(usual[i])) { print real; exit }
+        }
+        for (i = 1; i <= count; i++) {
+            if (value(usual[i]) >= 0.99 * a) { print usual[i]; exit }
         }
         print average
     }'
