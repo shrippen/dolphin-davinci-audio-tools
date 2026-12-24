@@ -93,7 +93,7 @@ The installer will:
 
 5. Restart Dolphin to reload service menus:
    ```bash
-   kquitapp5 dolphin && dolphin
+   kquitapp6 dolphin && dolphin   # Plasma 5: kquitapp5
    ```
 
 ## Usage
@@ -202,7 +202,7 @@ All conversions include:
 #### Service Menu Not Appearing
 ```bash
 # Restart Dolphin
-kquitapp5 dolphin && dolphin
+kquitapp6 dolphin && dolphin   # Plasma 5: kquitapp5
 
 # Check service menu installation
 ls -la ~/.local/share/kio/servicemenus/
@@ -250,7 +250,7 @@ rm ~/.local/share/kio/servicemenus/dolphin-davinci-conversions.desktop
 rm -rf ~/.local/share/dolphin-davinci-audio-tools
 
 # Restart Dolphin
-kquitapp5 dolphin && dolphin
+kquitapp6 dolphin && dolphin   # Plasma 5: kquitapp5
 ```
 
 ## License
